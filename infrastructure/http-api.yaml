@@ -1,6 +1,10 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: api-server HTTP API, one mock Lambda, and an on-demand fixture table.
 
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
 Parameters:
   Environment:
     Type: String
@@ -101,7 +105,7 @@ Resources:
           API_SERVER_TABLE: !Ref FixtureTable
           API_SERVER_OPENAPI_DIR: /var/task/openapi
           API_SERVER_KEY: !Ref ApiKey
-          AWS_REGION: !Ref AWS::Region
+          # AWS_REGION is reserved. Lambda sets it to the function region.
       Tags:
         - Key: Application
           Value: api-server

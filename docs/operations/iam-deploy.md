@@ -20,7 +20,11 @@
     "dynamodb:UpdateTable",
     "dynamodb:TagResource",
     "dynamodb:UntagResource",
-    "dynamodb:ListTagsOfResource"
+    "dynamodb:ListTagsOfResource",
+    "dynamodb:PutItem",
+    "dynamodb:BatchWriteItem",
+    "dynamodb:Query",
+    "dynamodb:GetItem"
   ],
   "Resource": "arn:aws:dynamodb:ap-southeast-2:810393088923:table/api-server-*"
 }

@@ -16,8 +16,25 @@ def pack_lambda(root: Path, dest: Path) -> Path:
             if child.is_file():
                 child.unlink()
     stage.mkdir(exist_ok=True)
+    # Lambda is Python 3.12 on arm64. Install that wheel, not the Windows one.
     subprocess.check_call(
-        [sys.executable, "-m", "pip", "install", "pyyaml>=6.0.0", "-t", str(stage), "--quiet"]
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "pyyaml>=6.0.0",
+            "--target",
+            str(stage),
+            "--platform",
+            "manylinux2014_aarch64",
+            "--python-version",
+            "3.12",
+            "--implementation",
+            "cp",
+            "--only-binary=:all:",
+            "--quiet",
+        ]
     )
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as archive:
         src = root / "src" / "api_server"
