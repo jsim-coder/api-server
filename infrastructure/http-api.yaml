@@ -1,0 +1,177 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: api-server HTTP API, one mock Lambda, and an on-demand fixture table.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: test
+  ApiKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+  ArtifactBucket:
+    Type: String
+  ArtifactKey:
+    Type: String
+
+Resources:
+  FixtureTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "api-server-${Environment}-fixtures"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      Tags:
+        - Key: Application
+          Value: api-server
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: mitigate
+        - Key: CostAllocation
+          Value: test-api-server
+
+  MockRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "mitigate-api-server-${Environment}-lambda"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: fixtures-and-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/api-server-${Environment}-mock"
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/api-server-${Environment}-mock:*"
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:BatchWriteItem
+                Resource: !GetAtt FixtureTable.Arn
+      Tags:
+        - Key: Application
+          Value: api-server
+        - Key: Environment
+          Value: !Ref Environment
+
+  MockFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "api-server-${Environment}-mock"
+      Runtime: python3.12
+      Architectures:
+        - arm64
+      Handler: api_server.handler.handler
+      Role: !GetAtt MockRole.Arn
+      Timeout: 10
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: !Ref ArtifactKey
+      Environment:
+        Variables:
+          API_SERVER_STORE: dynamodb
+          API_SERVER_TABLE: !Ref FixtureTable
+          API_SERVER_OPENAPI_DIR: /var/task/openapi
+          API_SERVER_KEY: !Ref ApiKey
+          AWS_REGION: !Ref AWS::Region
+      Tags:
+        - Key: Application
+          Value: api-server
+        - Key: Environment
+          Value: !Ref Environment
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "api-server-${Environment}"
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          - http://127.0.0.1:8000
+          - http://localhost:8000
+          - https://cybersensible.com
+          - https://www.cybersensible.com
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - HEAD
+          - OPTIONS
+        AllowHeaders:
+          - content-type
+          - x-api-key
+          - authorization
+        MaxAge: 3600
+      Tags:
+        Application: api-server
+        Environment: !Ref Environment
+
+  MockIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt MockFunction.Arn
+      PayloadFormatVersion: "2.0"
+      IntegrationMethod: POST
+
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: $default
+      Target: !Sub "integrations/${MockIntegration}"
+
+  DefaultStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+
+  MockInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref MockFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+Outputs:
+  ApiUrl:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  TableName:
+    Value: !Ref FixtureTable
+  FunctionName:
+    Value: !Ref MockFunction

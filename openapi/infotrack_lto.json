@@ -1,0 +1,5038 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "LTO (Land Title Office) API",
+    "description": "# Information\nThe Infotrack LTO API is a [REST](https://en.wikipedia.org/wiki/Representational_state_transfer) based API\naccepting [JSON-encoded](https://www.json.org/json-en.html) requests and returning JSON - encoded responses.\n\n\nLTO API provides access to title information from all Australian land registries, listed below:\n- The Land Registry Service NSW (LRS)\n- The Department of Natural Resources, Mines and Energy QLD (DNRME)\n- LANDATA VIC\n- Australian Capital Territory Land Information System (ACTLIS)\n- Land Information System Tasmania (LIST)\n- Land Services SA (SAILIS)\n- Northern Territory Government\n- Landgate WA\n\n\nLTO API allows users to access title information by title reference, street address and owner name details.\n\n# Order Notification\nInfoTrack supports the ability to **securely** notify a provided URL on the **completion** of an order. Examples:\n\nYour provided callback URL: https://example-integrated-partner.com.au/v1/title/order/status\n\nRequest of a completed order via `Title Reference`:\n\n```json\n{\n  \"orderId\": \"307123\",\n  \"orderStatus\": \"Complete\",\n  \"displayStatus\": \"\",\n  \"failureReason\": \"\",\n  \"clientReference\": \"Reference-001\",\n  \"statusDate\": \"11/06/2021\",\n  \"href\": \"https://stagesearch.infotrack.com.au/services/au-api/v3/api/national/titles/307123\",\n  \"titleOrders\": [],\n  \"documentOrders\": [\n    {\n      \"orderId\": 308989,\n      \"status\": \"Complete\",\n      \"description\": \"Crown Plan 340\",\n    }\n  ]\n}\n```\n\nFor any `Address` or `Owner Name` searches where a title has been automatically ordered, **titleOrders[]** will be populated:\n\n```json\n{\n  \"orderId\": \"82891484\",\n  \"orderStatus\": \"Complete\",\n  \"displayStatus\": \"\",\n  \"failureReason\": \"\",\n  \"clientReference\": \"Reference-001\",\n  \"statusDate\": \"11/06/2021\",\n  \"href\": \"https://stagesearch.infotrack.com.au/service/au-api/v3/api/national/titles/address/82891484\",\n  \"titleOrders\": [\n    {\n      \"orderId\": 82891488,\n      \"status\": \"Complete\",\n      \"titleReference\": \"11023/340\",\n      \"url\": \"https://stagesearch.infotrack.com.au/services/au-api/v3/api/national/titles/82891488\"\n      \"documentOrders\": [\n        {\n          \"orderId\": 82891512,\n          \"status\": \"Complete\",\n          \"description\": \"Crown Plan CPM3565\",\n          \"totalFee\": \"52.29\",\n          \"url\": \"https://stagesearch.infotrack.com.au/service/au-api/v3/api/national/documents/82891512\",\n          \"fileUrl\": \"https://stagesearch.infotrack.com.au/service/au-api/v3/api/files/82891512\"\n        }\n      ],\n    }\n  ],\n  \"documentOrders\": []\n}\n```\n\nFor a stand-alone document order the notification will be generated as follows:\n```json\n{\n  \"orderId\": \"308123\",\n  \"orderStatus\": \"Complete\",\n  \"displayStatus\": \"\",\n  \"failureReason\": \"\",\n  \"clientReference\": \"Reference-002\",\n  \"statusDate\": \"05/12/2025\",\n  \"href\": \"https://stagesearch.infotrack.com.au/services/au-api/v3/api/national/documents/308123\",\n  \"titleOrders\": [],\n  \"documentOrders\": []\n}\n```\n\nIn the event an error occurs placing the order, the **displayStatus** and **failureReason** will be populated appropriately, and an `Error` **orderStatus**:\n\n```json\n{\n  \"orderId\": \"95719400\",\n  \"orderStatus\": \"Error\",\n  \"displayStatus\": \"The request could not be verified\",\n  \"failureReason\": \"There was an error processing your request. 11067/782 could not be verified\",\n  \"clientReference\": \"Reference-001\",\n  \"statusDate\": \"03/03/2022\",\n  \"href\": \"https://stagesearch.infotrack.com.au/service/au-api/v3/api/national/titles/95719394\",\n  \"titleOrders\": []\n}\n```\n\n",
+    "version": "3.0"
+  },
+  "servers": [
+    {
+      "url": "https://stagesearch.infotrack.com.au/service/au-api",
+      "description": "Staging"
+    },
+    {
+      "url": "https://search.infotrack.com.au/service/au-api",
+      "description": "Production"
+    }
+  ],
+  "paths": {
+    "/v3/api/files/{orderId}": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Download the files associated with an Order Id as a single pdf",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "The Order ID of the completed search",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/titles": {
+      "post": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "summary": "Orders package free title search by title reference",
+        "description": "Users can request a title search via property identifier details e.g. volume folio or title reference.\r\nUser are required to provide a state where the property is located.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalTitlePackageFreeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/titles/address": {
+      "post": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalAddressPackageFreeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/titles/ownername": {
+      "post": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "summary": "Orders package free owner name search by name",
+        "description": "Users can request an owner name search via person or company name details.\r\nUsers are required to provide a state where the property is located.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalOwnerNamePackageFreeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNameSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/titles/{orderId}": {
+      "get": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "summary": "Gets a parsed title order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/titles/address/{orderId}": {
+      "get": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "summary": "Gets a parsed title address order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/titles/ownername/{orderId}": {
+      "get": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "summary": "Gets a parsed title owner name order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNameSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/documents": {
+      "post": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "summary": "Orders package free document search by reference",
+        "description": "Users can request documents by reference and type.\r\nUsers are required to provide the state where the document is from.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalDocumentPackageFreeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/internal/packagefree/documents/{orderId}": {
+      "get": {
+        "tags": [
+          "Internal Package Free"
+        ],
+        "summary": "Gets a package free document order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSearchPackageFreeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/documents": {
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Order document by reference",
+        "description": "Users can request documents by reference and type.\r\nUsers are required to provide the state where the document is from.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalDocumentSearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/documents/{orderId}": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Gets a document order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles": {
+      "post": {
+        "tags": [
+          "Titles"
+        ],
+        "summary": "Orders title search by title reference",
+        "description": "Users can request a title search via property identifier details e.g. volume folio or title reference.\r\nUser are required to provide a state where the property is located.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalTitleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/titlealert": {
+      "post": {
+        "tags": [
+          "Title Alert"
+        ],
+        "summary": "Orders title alerts by title reference",
+        "description": "Users can request title alerts via property identifier details e.g. volume folio or title reference.\r\nThe title alerts will generate a notification whenever any change is identified in the title\r\nUser are required to provide a state where the property is located.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "enum": [
+                "NSW",
+                "VIC",
+                "QLD"
+              ],
+              "type": "string (State)"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalTitleAlertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/titlealert/{orderId}": {
+      "get": {
+        "tags": [
+          "Title Alert"
+        ],
+        "summary": "Gets a Title Alert order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleAlertResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/address": {
+      "post": {
+        "tags": [
+          "Address"
+        ],
+        "summary": "Lookup title search by street address",
+        "description": "Users can search for a property by the street address.\r\nIf only one result is found, this end point provides functionality to automatically order the relevant title\r\nsearch.\r\nIf multiple results are found, InfoTrack will return a list for the user to make a selection.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalAddressRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/ownername": {
+      "post": {
+        "tags": [
+          "Owner Name"
+        ],
+        "summary": "Lookup title search by owner name",
+        "description": "Users can request a title search via the owner name details.\r\nIf only one result is found, this end point will order the relevant title search.\r\nIf multiple results are found, InfoTrack will return a list for the user to make a selection.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalOwnerNameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/lotplan": {
+      "post": {
+        "tags": [
+          "Lot Plan"
+        ],
+        "summary": "Lookup title search by lot plan",
+        "description": "Users can search for a property by the lot plan.\r\nIf only one result is found, this end point provides functionality to automatically order the relevant title\r\nsearch.\r\nIf multiple results are found, InfoTrack will return a list for the user to make a selection.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "enum": [
+                "VIC",
+                "QLD",
+                "SA"
+              ],
+              "type": "string (State)"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalLotPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/lotplan/{orderId}": {
+      "get": {
+        "tags": [
+          "Lot Plan"
+        ],
+        "summary": "Gets a Lot Plan order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotPlanStatusResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/titledivision": {
+      "post": {
+        "tags": [
+          "Title Division"
+        ],
+        "summary": "Lookup title search by title division",
+        "description": "Users can request a title search via the title division details.\r\nIf only one result is found, this end point will order the relevant title search.\r\nIf multiple results are found, InfoTrack will return a list for the user to make a selection.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ACT"
+              ],
+              "type": "string (State)"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NationalTitleDivisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/titledivision/{orderId}": {
+      "get": {
+        "tags": [
+          "Title Division"
+        ],
+        "summary": "Gets a title division search response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleDivisionLookupResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/{orderId}": {
+      "get": {
+        "tags": [
+          "Titles"
+        ],
+        "summary": "Gets a title order response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleSearchResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/address/{orderId}": {
+      "get": {
+        "tags": [
+          "Address"
+        ],
+        "summary": "Gets an address lookup response",
+        "description": "This end point returns the result of address search by order id",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressSearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/api/national/titles/ownername/{orderId}": {
+      "get": {
+        "tags": [
+          "Owner Name"
+        ],
+        "summary": "Gets an owner name search response",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnhandledExceptionProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNameSearchResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AdditionalInformation": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddressPackageFreeResponse": {
+        "required": [
+          "matchFound"
+        ],
+        "type": "object",
+        "properties": {
+          "matchFound": {
+            "type": "boolean",
+            "description": "Indicates whether at least one of the address results found has been matched with the\r\nrequested address."
+          },
+          "streetAddresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StreetAddressPackageFree"
+            },
+            "description": "List of the addresses found with the additional details.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddressResponse": {
+        "required": [
+          "matchFound"
+        ],
+        "type": "object",
+        "properties": {
+          "matchFound": {
+            "type": "boolean",
+            "description": "Indicates whether at least one of the address results found has been matched with the\r\nrequested address."
+          },
+          "streetAddresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StreetAddress"
+            },
+            "description": "List of the addresses found with the additional details such as title order Id (if placed)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddressSearchPackageFreeResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "retrievalUrl": {
+            "type": "string",
+            "description": "URL to the data retrieval endpoint of the package free address search",
+            "nullable": true
+          },
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AddressPackageFreeResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddressSearchResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AddressResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdministrativeAdvice": {
+        "type": "object",
+        "properties": {
+          "dealingNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "description": "Date advice is lodged in format d/M/yyyy.",
+            "format": "date",
+            "nullable": true,
+            "example": "24/8/2024"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AlertResponse": {
+        "type": "object",
+        "properties": {
+          "titleReference": {
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO."
+          },
+          "startDate": {
+            "type": "string",
+            "description": "Date and time subscription has started in format dd/MM/yyyy.",
+            "format": "date",
+            "example": "24/08/2024"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "Date and time subscription will expire in format dd/MM/yyyy.",
+            "format": "date",
+            "example": "24/08/2024"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "description": "List of the changes occurred to a title within subscription period"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssociatedDealing": {
+        "type": "object",
+        "properties": {
+          "subDealingNo": {
+            "type": "string",
+            "description": "Associated dealing number as specified on a title.",
+            "nullable": true
+          },
+          "subDealingDescription": {
+            "type": "string",
+            "description": "Associated dealing description.",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "description": "Associated dealing date in format d/M/yyyy.",
+            "format": "date",
+            "nullable": true,
+            "example": "24/8/2024"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AsyncOrderResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AutoOrderPlanOptions": {
+        "type": "object",
+        "properties": {
+          "autoOrderPlanBehaviour": {
+            "$ref": "#/components/schemas/AutoOrderPlanType"
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same document. \r\nIf a reorder is detected the previous existing result will be returned.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "Options to control the behaviour of auto ordering plans for a title search.\r\n            \r\nNote: This feature is currently in **BETA**."
+      },
+      "AutoOrderPlanType": {
+        "enum": [
+          "None",
+          "OneOnly",
+          "AllResults"
+        ],
+        "type": "string",
+        "description": "Control when Plan documents are auto ordered, `OneOnly` will only auto order the plan document if a single plan reference is returned in the title response"
+      },
+      "BadRequestProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
+      },
+      "Change": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Description of a change occurred to the title."
+          },
+          "statusDate": {
+            "type": "string",
+            "description": "Date a change has occurred in format dd/MM/yyyy.",
+            "format": "date",
+            "example": "24/08/2024"
+          },
+          "identifier": {
+            "type": "string",
+            "description": "Unique identifier of the change (dealing number)"
+          },
+          "registrationStatus": {
+            "type": "string",
+            "description": "Registration status of the change.\r\nThis field has value in VIC state only.",
+            "nullable": true
+          },
+          "processingStatus": {
+            "type": "string",
+            "description": "Processing status of the change.\r\nThis field has value in VIC state only.",
+            "nullable": true
+          },
+          "documentType": {
+            "type": "string",
+            "description": "Type of document lodged.",
+            "nullable": true,
+            "example": "\n            Transfer / Mortgage / Instrument\n            "
+          }
+        },
+        "additionalProperties": false
+      },
+      "DealingHolder": {
+        "type": "object",
+        "properties": {
+          "fullLegalName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DealingInfo": {
+        "type": "object",
+        "properties": {
+          "serialNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "dealingNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "description": "Date dealing is registered in format d/M/yyyy.",
+            "format": "date",
+            "nullable": true,
+            "example": "24/8/2024"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "associatedDealings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssociatedDealing"
+            }
+          },
+          "dealingHolders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingHolder"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Dealings": {
+        "type": "object",
+        "properties": {
+          "dealingInfo": {
+            "type": "string",
+            "nullable": true
+          },
+          "registeredDealings": {
+            "$ref": "#/components/schemas/RegisteredDealings"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Object containing list with any documents registered with the land registry office relating to a land transaction.\r\nA dealing is not registered on a title. Examples include transfers, mortgages, caveats, plans of subdivision or consolidations."
+      },
+      "DealingsAffectingTitle": {
+        "type": "object",
+        "properties": {
+          "lodgementDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "dealingNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocumentOptions": {
+        "type": "object",
+        "properties": {
+          "wa": {
+            "$ref": "#/components/schemas/WaOptions"
+          },
+          "tas": {
+            "$ref": "#/components/schemas/TasOptions"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Additional options for ordering documents"
+      },
+      "DocumentOrder": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description of the Title Order Plan."
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee for this document order.",
+            "format": "double"
+          },
+          "url": {
+            "type": "string",
+            "description": "URL to the data retrieval endpoint of the document.",
+            "nullable": true
+          },
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file retrieval endpoint of the document.",
+            "nullable": true
+          },
+          "requestData": {
+            "description": "Request data to place this document order using the documents endpoint.",
+            "nullable": true
+          },
+          "isCached": {
+            "type": "boolean",
+            "description": "Identifies if the data returned is cached."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocumentResponse": {
+        "type": "object",
+        "properties": {
+          "documentReference": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "options": {
+            "$ref": "#/components/schemas/DocumentOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocumentSearchPackageFreeResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "retrievalUrl": {
+            "type": "string",
+            "description": "URL to the data retrieval endpoint of the package free document search.",
+            "nullable": true
+          },
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DocumentResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocumentSearchResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "isCached": {
+            "type": "boolean",
+            "description": "Identifies if the data returned is cached."
+          },
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DocumentResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LandDescriptionDetails": {
+        "type": "object",
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanDetails"
+            }
+          },
+          "volumeType": {
+            "type": "string",
+            "nullable": true
+          },
+          "district": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "parentTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "LiveTitleRequest": {
+        "type": "object",
+        "properties": {
+          "overrideCache": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should override a cached title search result.",
+            "default": false
+          },
+          "overrideReasonId": {
+            "type": "integer",
+            "description": "A field indicating the override reason ID. Must be populated if OverrideCache is true.",
+            "format": "int32",
+            "default": null,
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "An object for live title option requests\r\n\r\n(**EnableApiLiveTitles** permission must be enabled for the corresponding state, ignored otherwise) \n\r\n(**NSW, VIC, SA and WA ONLY**, ignored on other states)"
+      },
+      "LotPlanStatus": {
+        "type": "object",
+        "properties": {
+          "lotPlan": {
+            "type": "string"
+          },
+          "titleReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "lotPlanDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "titleOrderId": {
+            "type": "string",
+            "nullable": true
+          },
+          "titleOrderStatus": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "titleOrderResponseUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LotPlanStatusResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LotPlanStatus"
+            },
+            "description": "Data representation of the order placed e.g. title search data in JSON format.",
+            "nullable": true
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalAddressPackageFreeRequest": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "retailerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "parentOrderId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "unitFlatShopNumber": {
+            "type": "string",
+            "description": "Number of the unit / flat or shop",
+            "nullable": true
+          },
+          "streetName": {
+            "type": "string",
+            "description": "Name of the street",
+            "nullable": true,
+            "example": "\n            Kent\n            "
+          },
+          "streetNumber": {
+            "$ref": "#/components/schemas/StreetNumberRange"
+          },
+          "streetType": {
+            "type": "string",
+            "description": "Street type of the address.",
+            "nullable": true,
+            "example": "\n            Road\n            "
+          },
+          "propertyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "suburb": {
+            "type": "string",
+            "description": "Suburb / locality / municipality of the property",
+            "nullable": true
+          },
+          "postCode": {
+            "type": "string",
+            "description": "Postcode of the property",
+            "nullable": true
+          },
+          "autoOrderPrimaryTitle": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place a title search order\r\nfor the primary title if only one address with one or more titles is found.",
+            "default": true
+          },
+          "autoOrderAssociatedTitles": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically locate related titles, e.g. parking lot title if\r\nit is different to the house, and place a title search order for those.",
+            "default": false
+          },
+          "onlyAutoOrderOnSingleMatch": {
+            "type": "boolean",
+            "description": "A flag to be used in conjunction with the `AutoOrderPrimaryTitle` flag. Setting this to `true` will\r\nmean that InfoTrack will only place a title search order for the primary title if only one address\r\nwith **exactly one title** is found.",
+            "default": true
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same title. \r\nIf a reorder is detected the previous existing result will be returned. \r\n\r\n(**QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "autoOrderPlanOptions": {
+            "$ref": "#/components/schemas/AutoOrderPlanOptions"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalAddressRequest": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "autoOrderTitleAlert": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for the alert for the title.\r\nIf there is a change to the title, system will notify clients / client applications via email and API.\r\n(**NSW, VIC and QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "skipDigitalData": {
+            "type": "boolean",
+            "description": "A flag indicating whether to skip ordering digital data for the title.\r\nIf this flag is enabled, only a file will be returned, and no cost will be incurred for digital data.\r\n            \r\n(**VIC ONLY**, ignored on other states)",
+            "default": false
+          },
+          "unitFlatShopNumber": {
+            "type": "string",
+            "description": "Number of the unit / flat or shop",
+            "nullable": true
+          },
+          "streetName": {
+            "type": "string",
+            "description": "Name of the street",
+            "nullable": true,
+            "example": "\n            Kent\n            "
+          },
+          "streetNumber": {
+            "$ref": "#/components/schemas/StreetNumberRange"
+          },
+          "streetType": {
+            "type": "string",
+            "description": "Street type of the address.",
+            "nullable": true,
+            "example": "\n            Road\n            "
+          },
+          "propertyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "suburb": {
+            "type": "string",
+            "description": "Suburb / locality / municipality of the property",
+            "nullable": true
+          },
+          "postCode": {
+            "type": "string",
+            "description": "Postcode of the property",
+            "nullable": true
+          },
+          "autoOrderPrimaryTitle": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place a title search order\r\nfor the primary title if only one address with one or more titles is found.",
+            "default": true
+          },
+          "autoOrderAssociatedTitles": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically locate related titles, e.g. parking lot title if\r\nit is different to the house, and place a title search order for those.",
+            "default": false
+          },
+          "onlyAutoOrderOnSingleMatch": {
+            "type": "boolean",
+            "description": "A flag to be used in conjunction with the `AutoOrderPrimaryTitle` flag. Setting this to `true` will\r\nmean that InfoTrack will only place a title search order for the primary title if only one address\r\nwith **exactly one title** is found.",
+            "default": true
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same title. \r\nIf a reorder is detected the previous existing result will be returned. \r\n\r\n(**QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "autoOrderPlanOptions": {
+            "$ref": "#/components/schemas/AutoOrderPlanOptions"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalDocumentPackageFreeRequest": {
+        "required": [
+          "clientReference",
+          "documentReference",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "retailerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "parentOrderId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "description": "Document type to search for. \n\r\n|State | Possible values|\r\n|------|----------------|\r\n|ACT   | `Deposited` `Sublease` `UnitPlan` `Dealing` |\r\n|QLD   | `Plan` `Dealing` |\r\n|NSW   | `Dealing` `DepositedPlan` `StrataPlan` `AdisBookNumber` `CancelledTitle` `CrownPlan` `PrimaryApplication` `ScimsPermanentMark` `ScimsStateSurvey` `ScimsTrigStation` `ScimsMiscMark` `ScimsGeodeticBenchmark` `CommonProperty` `TitleReference`|\r\n|SA    | `CommunityPlan` `DepositedPlan` `FiledPlan` `HundredPlan` `StrataPlan` `TownshipPlan` `RoadPlan` `GovernmentPlan` `Dealing` |\r\n|VIC   | `PlanOfSubdivision` `TitlePlan` `LodgedPlan` `RegisteredPlanOfStrataSubdivision` `PlanOfConsolidation` `StrataPlan` `ClusterPlan` `ConsolidationPlan` `CrownDiagram` `Dealing` |\r\n|WA    | `Plan` `Diagram` `StrataPlan` `Dealing` |\r\n|NT    | `UnitPlan` `SurveyPlan` `Dealing` |\r\n|TAS   | `Plan` `Dealing` |"
+          },
+          "options": {
+            "$ref": "#/components/schemas/DocumentOptions"
+          },
+          "documentReference": {
+            "type": "string",
+            "description": "The document reference, plan number, dealing number, document number or instrument number.",
+            "nullable": true
+          },
+          "enableReorderDetect": {
+            "type": "boolean"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalDocumentSearchRequest": {
+        "required": [
+          "clientReference",
+          "documentReference"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Document type to search for. \n \r\nInstrument = `Dealing`. \n \r\n|State | Possible values|\r\n|------|----------------|\r\n|NSW   | `Dealing` `DepositedPlan` `StrataPlan` `AdisBookNumber` `CancelledTitle` `CrownPlan` `PrimaryApplication` `ScimsPermanentMark` `ScimsStateSurvey` `ScimsTrigStation` `ScimsMiscMark` `ScimsGeodeticBenchmark` `CommonProperty` `TitleReference`|\r\n|WA    | `Plan` `Diagram` `StrataPlan` `Dealing` |\r\n|NT    | `UnitPlan` `SurveyPlan` `Dealing` |\r\n|ACT   | `Deposited` `Sublease` `UnitPlan` `Dealing` |\r\n|SA    | `CommunityPlan` `DepositedPlan` `FiledPlan` `HundredPlan` `StrataPlan` `TownshipPlan` `RoadPlan` `GovernmentPlan` `Dealing` |\r\n|QLD   | `Plan` `Dealing` |\r\n|VIC   | `PlanOfSubdivision` `TitlePlan` `LodgedPlan` `RegisteredPlanOfStrataSubdivision` `PlanOfConsolidation` `StrataPlan` `ClusterPlan` `ConsolidationPlan` `CrownDiagram` `Dealing` |\r\n|Tas   | `Plan` `Dealing`|",
+            "nullable": true
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same document. \r\nIf a reorder is detected the previous existing result will be returned.\r\n            \r\nNote: This features is currently in **BETA**",
+            "default": false
+          },
+          "options": {
+            "$ref": "#/components/schemas/DocumentOptions"
+          },
+          "documentReference": {
+            "type": "string",
+            "description": "The document reference, plan number, dealing number, document number or instrument number.",
+            "nullable": true
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalLotPlanRequest": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "planType": {
+            "$ref": "#/components/schemas/SaPlanType"
+          },
+          "skipDigitalData": {
+            "type": "boolean",
+            "description": "A flag indicating whether to skip ordering digital data for the title.\r\nIf this flag is enabled, only a file will be returned, and no cost will be incurred for digital data.\r\n            \r\n(**VIC ONLY**, ignored on other states)",
+            "default": false
+          },
+          "lotPlan": {
+            "type": "string",
+            "description": "Lot plan of the land.\r\n\r\n**SA ONLY**: Parcel Number can be optionally input after the Plan Number.\r\n            \r\nFormat: {planNumber}/{parcelNumber} e.g. 124805/244.",
+            "nullable": true
+          },
+          "titleReference": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
+          },
+          "autoOrderTitleForSingleMatch": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for a title search.",
+            "default": true
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same title. \r\nIf a reorder is detected the previous existing result will be returned. \r\n\r\n(**QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalOwnerNamePackageFreeRequest": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "retailerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "parentOrderId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "autoOrderTitleAlert": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for the alert for the title.\r\nIf there is a change to the title, system will notify clients / client applications via email and API.\r\n\r\n(**NSW, VIC and QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "anyNameOrder": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should find matches for any order of `firstName`, `middleName`, and `lastName`.\r\n* When total `firstName` and `middleName` is more than 2 words, flag should be `false`, else if total is 2 words or less then flag should be `true`.\r\n* `lastName` can be multiple names.\r\n\r\n(**NSW ONLY**, ignored on other states)",
+            "default": true
+          },
+          "includePurchasers": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should search previously owned (historical) titles of an owner.\r\n* To search only current ownership set flag to `false`.\r\n* To search for a list of previously held title references by an owner, set flag to `true`.\r\n\r\n(**NSW ONLY**, ignored on other states)",
+            "default": false
+          },
+          "skipDigitalData": {
+            "type": "boolean",
+            "description": "A flag indicating whether to skip ordering digital data for the title.\r\nIf this flag is enabled, only a file will be returned, and no cost will be incurred for digital data.\r\n            \r\n(**VIC ONLY**, ignored on other states)",
+            "default": false
+          },
+          "autoOrderPlanOptions": {
+            "$ref": "#/components/schemas/AutoOrderPlanOptions"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name of the person to search for.",
+            "nullable": true,
+            "example": "John"
+          },
+          "middleName": {
+            "type": "string",
+            "description": "Middle name of the person to search for.",
+            "nullable": true,
+            "example": "Henry"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name of the person to search for.",
+            "nullable": true,
+            "example": "Smith"
+          },
+          "companyName": {
+            "type": "string",
+            "description": "name of the company to search for.",
+            "nullable": true,
+            "example": "InfoTrack Pty Ltd"
+          },
+          "nameType": {
+            "$ref": "#/components/schemas/OwnerNameType"
+          },
+          "autoOrderTitleForSingleMatch": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for a title search in the case there\r\nis a single owner matching the requested name, and this owner owns a single property. An order for a title\r\nsearch will **not** be placed when either multiple owners are found, or when the owner owns multiple\r\nproperties.",
+            "default": true
+          },
+          "autoOrderAssociatedTitles": {
+            "type": "boolean",
+            "description": "A flag that is used when `AutoOrderTitleForSingleMatch` is `true` and a single owner who owns a single\r\nproperty is found. It indicates whether InfoTrack should automatically identify and order additional titles\r\nthat are related to this single property.\r\n            \r\nAn example of an associated title may be where a car space has a separate title to the house/apartment.",
+            "default": false
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same title. \r\nIf a reorder is detected the previous existing result will be returned. \r\n\r\n(**QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalOwnerNameRequest": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "autoOrderTitleAlert": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for the alert for the title.\r\nIf there is a change to the title, system will notify clients / client applications via email and API.\r\n\r\n(**NSW, VIC and QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "anyNameOrder": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should find matches for any order of `firstName`, `middleName`, and `lastName`.\r\n* When total `firstName` and `middleName` is more than 2 words, flag should be `false`, else if total is 2 words or less then flag should be `true`.\r\n* `lastName` can be multiple names.\r\n\r\n(**NSW ONLY**, ignored on other states)",
+            "default": true
+          },
+          "includePurchasers": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should search previously owned (historical) titles of an owner.\r\n* To search only current ownership set flag to `false`.\r\n* To search for a list of previously held title references by an owner, set flag to `true`.\r\n\r\n(**NSW ONLY**, ignored on other states)",
+            "default": false
+          },
+          "skipDigitalData": {
+            "type": "boolean",
+            "description": "A flag indicating whether to skip ordering digital data for the title.\r\nIf this flag is enabled, only a file will be returned, and no cost will be incurred for digital data.\r\n            \r\n(**VIC ONLY**, ignored on other states)",
+            "default": false
+          },
+          "autoOrderPlanOptions": {
+            "$ref": "#/components/schemas/AutoOrderPlanOptions"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name of the person to search for.",
+            "nullable": true,
+            "example": "John"
+          },
+          "middleName": {
+            "type": "string",
+            "description": "Middle name of the person to search for.",
+            "nullable": true,
+            "example": "Henry"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name of the person to search for.",
+            "nullable": true,
+            "example": "Smith"
+          },
+          "companyName": {
+            "type": "string",
+            "description": "name of the company to search for.",
+            "nullable": true,
+            "example": "InfoTrack Pty Ltd"
+          },
+          "nameType": {
+            "$ref": "#/components/schemas/OwnerNameType"
+          },
+          "autoOrderTitleForSingleMatch": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for a title search in the case there\r\nis a single owner matching the requested name, and this owner owns a single property. An order for a title\r\nsearch will **not** be placed when either multiple owners are found, or when the owner owns multiple\r\nproperties.",
+            "default": true
+          },
+          "autoOrderAssociatedTitles": {
+            "type": "boolean",
+            "description": "A flag that is used when `AutoOrderTitleForSingleMatch` is `true` and a single owner who owns a single\r\nproperty is found. It indicates whether InfoTrack should automatically identify and order additional titles\r\nthat are related to this single property.\r\n            \r\nAn example of an associated title may be where a car space has a separate title to the house/apartment.",
+            "default": false
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same title. \r\nIf a reorder is detected the previous existing result will be returned. \r\n\r\n(**QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalTitleAlertRequest": {
+        "required": [
+          "clientReference",
+          "titleReference"
+        ],
+        "type": "object",
+        "properties": {
+          "titleReference": {
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO",
+            "example": "1863/1000001"
+          },
+          "subscriptionPeriod": {
+            "$ref": "#/components/schemas/SubscriptionPeriod"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalTitleDivisionRequest": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "division": {
+            "type": "string",
+            "description": "The division (suburb) of the deposited plan",
+            "example": "\n            HARR\n            "
+          },
+          "section": {
+            "type": "string",
+            "description": "The section of the deposited plan",
+            "nullable": true,
+            "example": "\n            118\n            "
+          },
+          "block": {
+            "type": "string",
+            "description": "The block of the deposited plan",
+            "nullable": true,
+            "example": "\n            1\n            "
+          },
+          "unit": {
+            "type": "string",
+            "description": "The unit number of the subdivided block",
+            "nullable": true,
+            "example": "\n            1\n            "
+          },
+          "autoOrderPrimaryTitle": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place a title search order\r\nfor the primary title if only one title division with one or more titles is found.",
+            "default": true
+          },
+          "autoOrderAssociatedTitles": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically locate related titles, e.g. parking lot title if\r\nit is different to the house, and place a title search order for those.",
+            "default": false
+          },
+          "onlyAutoOrderOnSingleMatch": {
+            "type": "boolean",
+            "description": "A flag to be used in conjunction with the `AutoOrderPrimaryTitle` flag. Setting this to `true` will\r\nmean that InfoTrack will only place a title search order for the primary title if only one title division\r\nwith **exactly one title** is found.",
+            "default": true
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalTitlePackageFreeRequest": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "retailerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "parentOrderId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "titleType": {
+            "$ref": "#/components/schemas/TitleType"
+          },
+          "titleReference": {
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO",
+            "nullable": true,
+            "example": "1863/1000001"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NationalTitleRequest": {
+        "required": [
+          "clientReference",
+          "titleReference"
+        ],
+        "type": "object",
+        "properties": {
+          "autoOrderTitleAlert": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for the alert for the title.\r\nIf there is a change to the title, system will notify clients / client applications via email and API.\r\n\r\n(**NSW, VIC and QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "orderCp": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically place an order for common property.\r\n\r\n(**NSW ONLY**, ignored on other states)",
+            "default": false
+          },
+          "titleType": {
+            "$ref": "#/components/schemas/TitleType"
+          },
+          "liveTitle": {
+            "$ref": "#/components/schemas/LiveTitleRequest"
+          },
+          "enableReorderDetect": {
+            "type": "boolean",
+            "description": "A flag indicating whether InfoTrack should automatically detect reorders for the same title. \r\nIf a reorder is detected the previous existing result will be returned. \r\n\r\n(**QLD ONLY**, ignored on other states)",
+            "default": false
+          },
+          "skipDigitalData": {
+            "type": "boolean",
+            "description": "A flag indicating whether to skip ordering digital data for the title.\r\nIf this flag is enabled, only a file will be returned, and no cost will be incurred for digital data.\r\n            \r\n(**VIC ONLY**, ignored on other states)",
+            "default": false
+          },
+          "autoOrderPlanOptions": {
+            "$ref": "#/components/schemas/AutoOrderPlanOptions"
+          },
+          "titleReference": {
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9\\/\\-\\ ]+$",
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO",
+            "example": "1863/1000001"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to.",
+            "example": "AT30128"
+          },
+          "userOverrideOptions": {
+            "$ref": "#/components/schemas/UserOverrideOptions"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Notations": {
+        "type": "object",
+        "properties": {
+          "notationsInfo": {
+            "type": "string",
+            "nullable": true
+          },
+          "dealingsAffectingTitle": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingsAffectingTitle"
+            }
+          },
+          "priorityNotices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriorityNotice"
+            }
+          },
+          "notationsOnPlan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotationsOnPlan"
+            }
+          },
+          "registrarGeneralsNotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotationsOnPlan": {
+        "type": "object",
+        "properties": {
+          "lodgementDate": {
+            "type": "string",
+            "description": "Date notation is lodged in format d/M/yyyy.",
+            "format": "date",
+            "nullable": true,
+            "example": "24/8/2024"
+          },
+          "dealingNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OtherInformation": {
+        "type": "object",
+        "properties": {
+          "unreliableItem": {
+            "type": "string",
+            "nullable": true
+          },
+          "confidenceScore": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Owner": {
+        "type": "object",
+        "properties": {
+          "ownerName": {
+            "type": "string",
+            "description": "Full name of the owner if a person or a company name."
+          },
+          "locality": {
+            "type": "string",
+            "description": "Locality / suburb of the property.",
+            "nullable": true
+          },
+          "titleReference": {
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO.",
+            "nullable": true
+          },
+          "titleOrderId": {
+            "type": "string",
+            "description": "Id of the title search order placed for the property.",
+            "nullable": true
+          },
+          "titleOrderStatus": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "titleOrderResponseUrl": {
+            "type": "string",
+            "description": "URL to the full response of a title search order, which contains both data and a file URL.",
+            "nullable": true
+          },
+          "documentOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentOrder"
+            },
+            "description": "Documents ordered for this related title"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Represents an owner / proprietor of the property"
+      },
+      "OwnerInfo": {
+        "type": "object",
+        "properties": {
+          "ownerType": {
+            "type": "string",
+            "description": "Type of the registered owner / proprietor.\r\n\r\n* ACT : `Joint Tenants`, `Sole Tenant` or `Tenants In Common`\r\n* VIC : `Crown Land Administrator`, `Joint Proprietors` or `Sole Proprietor`\r\n* NT : `Joint Owner` or `Sole Owner`\r\n* WA : `Joint Tenants`, `Sole Proprietor` or `Tenants In Common`\r\n* QLD : `Joint Tenants`, `Joint Tenants Inter Se`, `Sole Proprietor`, `Tenants In Common` or `Trustee`\r\n* NSW : `City`, `Commonwealth Of Australia`, `Community`, `Company/Organisation`, `Council`,\r\n`Joint/Common Tenants`, `Person`, `School`, `State`, `Strata` or `University/Institute`\r\n* SA : `A`, `C`, `G`, `O` or `P` \n \r\n    * A: Association \n \r\n    * C: Company \n \r\n    * G: Government Agency \n \r\n    * O: Overseas Company \n \r\n    * P: Private Party \n \r\n* TAS : `Ownership`",
+            "nullable": true
+          },
+          "ownerDetails": {
+            "type": "string",
+            "description": "Details of the registered owner / proprietor such as full name."
+          },
+          "ownerShare": {
+            "type": "string",
+            "description": "Registered owner / proprietor share of the property.",
+            "nullable": true
+          },
+          "ownerInfoIndividual": {
+            "type": "string",
+            "description": "Information specific to this individual registered owner / proprietor",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerNamePackageFreeResponse": {
+        "type": "object",
+        "properties": {
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerPackageFree"
+            },
+            "description": "List of the owners and title references found.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerNameResponse": {
+        "type": "object",
+        "properties": {
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Owner"
+            },
+            "description": "List of the owners and title references found with the additional details such as title order Id (if placed)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerNameSearchPackageFreeResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "retrievalUrl": {
+            "type": "string",
+            "description": "URL to the data retrieval endpoint of the package free owner name search.",
+            "nullable": true
+          },
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/OwnerNamePackageFreeResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerNameSearchResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/OwnerNameResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerNameType": {
+        "enum": [
+          "Person",
+          "Company"
+        ],
+        "type": "string"
+      },
+      "OwnerPackageFree": {
+        "type": "object",
+        "properties": {
+          "ownerName": {
+            "type": "string",
+            "description": "Full name of the owner if a person or a company name.",
+            "nullable": true
+          },
+          "locality": {
+            "type": "string",
+            "description": "Locality / suburb of the property.",
+            "nullable": true
+          },
+          "titleReference": {
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Represents an owner / proprietor of the property"
+      },
+      "PlanDetails": {
+        "type": "object",
+        "properties": {
+          "planType": {
+            "type": "string",
+            "description": "The plan type of this plan.\r\n\r\nPossible values per jurisdiction: \r\n\r\nVIC: `PS` `CP` `PC` `TP` `SP` `RP` `CS` `LP`\r\n\r\nNSW: `DP` `SP` `CP`\r\n\r\nQLD: `BPA` `BRP` `BUP` `CP` `GRP` `GTA` `GTP` `LB` `MCP` `MPP` `MSP` `RP` `SBA` `SBP` `SP` `SPA` `SPS` `SRP` `SSP` `UB`\r\n\r\nWA: `D` `P` `DP` `SP` `SSP`\r\n\r\nSA: `C` `D` `F` `G` `H` `R` `S` `T`\r\n\r\nNT: `DBK` `TBK` `DIA` `PLN` `DP` `CP` `OP` `A` `B` `C` `RP` `LTO` `S` `UP` `DVP` `UTS` `U` `L`\r\n\r\nTAS: `D` `SP` `P` `STR`\r\n\r\nACT: `CTS` `DP` `SLP` `UPL`",
+            "nullable": true
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true
+          },
+          "parcelType": {
+            "type": "string",
+            "nullable": true
+          },
+          "parcel": {
+            "type": "string",
+            "nullable": true
+          },
+          "lot": {
+            "type": "string",
+            "nullable": true
+          },
+          "block": {
+            "type": "string",
+            "nullable": true
+          },
+          "section": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PriorityNotice": {
+        "type": "object",
+        "properties": {
+          "lodgementDate": {
+            "type": "string",
+            "description": "Date priority notice is lodged in format d/M/yyyy.",
+            "format": "date",
+            "nullable": true,
+            "example": "24/8/2024"
+          },
+          "priorityNoticeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiryDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
+      },
+      "RecentActivity": {
+        "type": "object",
+        "properties": {
+          "activityDescription": {
+            "type": "string",
+            "description": "The description of recent activity appearing on this title"
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingsAffectingTitle"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "Object containing the details of any recent activity that appears on a title"
+      },
+      "RegisteredDealings": {
+        "type": "object",
+        "properties": {
+          "crownGrant": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "easements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "leases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "subleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "underleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "productions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "mortgages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "caveats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "covenants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "vestings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "interests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          },
+          "otherEncumbrances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealingInfo"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegisteredOwner": {
+        "type": "object",
+        "properties": {
+          "ownerInfo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerInfo"
+            }
+          },
+          "ownerInfoAdditional": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Object containing list of registered owners of the property a title search has been performed for."
+      },
+      "RelatedTitle": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the title order placed.\r\nOrder id can be either for the \"main\" title reference e.g. apartment / house or accessory one\r\ne.g. car space / common property, if the order has been placed.",
+            "format": "int32",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the related title.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "titleReference": {
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO.\r\nIt can be a \"main\" title reference, as well as accessory title reference.",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "description": "URL to the full response of a title search order if placed, which contains both data and a file URL.",
+            "nullable": true
+          },
+          "documentOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentOrder"
+            },
+            "description": "Documents ordered with this related title"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaPlanType": {
+        "enum": [
+          "DepositedPlan",
+          "CommunityPlan",
+          "StrataPlan",
+          "FiledPlan",
+          "HundredPlan",
+          "RoadPlan",
+          "TownshipPlan",
+          "GeneralRegistryOfficeDivisonPlan"
+        ],
+        "type": "string",
+        "description": "A field indicating which plan type to search for \n\r\n(**SA ONLY**, ignored on other states)"
+      },
+      "ScheduleOfUnitEntitlement": {
+        "type": "object",
+        "properties": {
+          "strataPlanNo": {
+            "type": "string"
+          },
+          "strataPlanLotEnt": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SecurityInformation": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "State": {
+        "enum": [
+          "NSW",
+          "VIC",
+          "QLD",
+          "WA",
+          "SA",
+          "TAS",
+          "NT",
+          "ACT"
+        ],
+        "type": "string"
+      },
+      "Status": {
+        "enum": [
+          "NotOrdered",
+          "Waiting",
+          "Pending",
+          "Complete",
+          "Error"
+        ],
+        "type": "string"
+      },
+      "StreetAddress": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Full address of the property as a string.",
+            "nullable": true
+          },
+          "titleReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedTitle"
+            },
+            "description": "List of title references related to the address.\r\nContains both \"main\" title reference as well as accessory title references if exist."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StreetAddressPackageFree": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Full address of the property as a string.",
+            "nullable": true
+          },
+          "titleReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleReferencePackageFree"
+            },
+            "description": "List of title references related to the address.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "StreetNumberRange": {
+        "type": "object",
+        "properties": {
+          "streetNumberFrom": {
+            "type": "string",
+            "description": "Street number to start search from.\r\nIf address is an exact street, then only StreetNumberFrom should be specified.",
+            "nullable": true
+          },
+          "streetNumberFromSuffix": {
+            "type": "string",
+            "description": "Street number suffix to start search from.",
+            "nullable": true
+          },
+          "streetNumberTo": {
+            "type": "string",
+            "description": "Street number to search to.\r\nIf address is an exact street, then only StreetNumberFrom should be specified.",
+            "nullable": true
+          },
+          "streetNumberToSuffix": {
+            "type": "string",
+            "description": "Street number suffix to search to.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Street number as a range.\r\nIf address is an exact street, then only StreetNumberFrom should be specified."
+      },
+      "SubscriptionPeriod": {
+        "enum": [
+          "ThreeMonth",
+          "SixMonth",
+          "TwelveMonth"
+        ],
+        "type": "string"
+      },
+      "TasOptions": {
+        "type": "object",
+        "properties": {
+          "volume": {
+            "type": "string",
+            "nullable": true
+          },
+          "folio": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "TAS options - Volume and Folio are required to order TAS Dealing documents."
+      },
+      "TitleAlertResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AlertResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleDivision": {
+        "type": "object",
+        "properties": {
+          "titleReference": {
+            "type": "string",
+            "description": "Unique identifier of the property as specified by LTO."
+          },
+          "locality": {
+            "type": "string",
+            "description": "Locality / suburb of the property.",
+            "nullable": true
+          },
+          "titleOrderId": {
+            "type": "string",
+            "description": "Id of the title search order placed for the property.",
+            "nullable": true
+          },
+          "titleOrderStatus": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "titleOrderResponseUrl": {
+            "type": "string",
+            "description": "URL to the full response of a title search order, which contains both data and a file URL.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleDivisionLookupResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TitleDivisionResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleDivisionResponse": {
+        "type": "object",
+        "properties": {
+          "titleDivisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleDivision"
+            },
+            "description": "List of the title divisions found, with their corresponding title references."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleReferencePackageFree": {
+        "type": "object",
+        "properties": {
+          "titleReference": {
+            "type": "string",
+            "description": "Title reference related to the address.",
+            "nullable": true
+          },
+          "titleType": {
+            "type": "string",
+            "description": "A field indicating which title type to search for (SA ONLY, ignored on other states)",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleResponse": {
+        "required": [
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "State in which a property is located."
+          },
+          "folio": {
+            "type": "string",
+            "description": "Folio number of the title reference, if exists.",
+            "nullable": true
+          },
+          "volume": {
+            "type": "string",
+            "description": "Volume number of the title reference, if exists.",
+            "nullable": true
+          },
+          "titleReference": {
+            "type": "string",
+            "description": "Unique identifier of the related title as specified by LTO.",
+            "nullable": true
+          },
+          "editionNo": {
+            "type": "string",
+            "description": "Edition of the title as issued by LTO.",
+            "nullable": true
+          },
+          "titleType": {
+            "type": "string",
+            "description": "Type of the title as specified by LTO.\r\n\r\n|State | Possible values|\r\n|------|----------------|\r\n|VIC   | `Freehold`, `Crown Grant`, `Crown Lease`, `Mineral Folio (Excludes)`, `Mineral Folio (Includes)`, `Alpine Lease`, `Identified Folio` or `City Link Lease`|\r\n|SA    | `Fee Simple`, `Share Titles of the Fee Only`, `Fee Simple (Unit)`, `Fee Simple (Common Property)`, `Fee Simple (Reserve)`, `Fee Simple (Public Roads)`, `Fee Simple (Thoroughfares)`, `Crown Land (Alienated)`, `Crown Land (Unalienated)`, `Profit a Prendre`, `Easement Only`, `Right of Way`, `Free and Unrestricted Right of Way`, `Life Estate`, `Life Estate (Spinsterhood)`, `Life Estate (Widowhood)`, `Life Estate (Remainder Expectant)`, `Life Estate (less than entirety)`, `Life Estate (Remainder Expectant for less than entirety)` or `Crown Lessee`|\r\n|WA    | `Crown Land`, `Fee Simple`  |\r\n|TAS   | `Easement Only`, `Fee Farm Title`, `Fee Simple (incl Share Titles)`, `Life Title`, `Leasehold Title`, `Share Title` or `Strata Unit`|\r\n|NSW   | `Deposited Plan`, `Deposited Plan Sub Folio`, `Strata Plan`, `Strata Plan Sub Folio`, `Auto Consol`, `Auto Consol Sub Folio`, `Community Plan`, `Neighbourhood Plan`, `Precinct Plan` or `Water Access Licence` |\r\n|QLD   | `Aboriginal/Islander Land Lease`, `Body Corporate`, `Bundaberg Port Authority`, `Bup/Gtp Title`, `State Lease`, `Commonwealth Land`, `Conservation Park`, `Pseudo Title`, `Cairns Port Auth`, `Fee Simple`, `Deed Of Grant`, `Deed Of Grant In Trust`, `Forest Reserve`, `Harbour Board Lease`, `Housing Land`, `Industrial Land`, `National Park (Atsi)`, `National Park`, `National Park Recovery`, `National Park Scientific`, `Port Of Brisbane`, `Ports Corp Of Qld`, `Plantation Licence`, `Permit To Occupy`, `Housing Lease`, `Qr Land`, `Reserve`, `Road Licence`, `Resource Reserve`, `Section 9 Deed Of Grant`, `Southbank Leasehold Bup`, `State Forest`, `State Lease Title`, `Sunwater`, `Transport Infrastructure Title`, `Timber Reserve`, `Townsville Port Auth`, `Unallocated State Land`, `Misc Endorsement Register` or `Water Allocation Title` |\r\n|ACT   | (Non-exhaustive list) `Crown Lease` or `Unit Plan` |\r\n|NT    | (Non-exhaustive list) `Estate In Fee Simple`, `Crown Lease Term`, `Crown Lease In Perpetuity`, `Special Purposes Lease`, `Pastoral Lease` or `Perpetual Pastoral Lease` **Note**: Leases will have a number at the end of the type denoting the lease number, for example: `Crown Lease In Perpetuity 2294` |",
+            "nullable": true
+          },
+          "searchDateTime": {
+            "type": "string",
+            "description": "Date and time a title search was conducted with LTO in format d/M/yyyy HH:mm.",
+            "format": "date-time",
+            "nullable": true,
+            "example": "24/8/2024 14:30"
+          },
+          "issueDate": {
+            "type": "string",
+            "description": "Date and time a title has been issued in format d/M/yyyy.",
+            "format": "date",
+            "nullable": true,
+            "example": "24/8/2024"
+          },
+          "requestNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousTitle": {
+            "type": "string",
+            "description": "Previous title reference of the specified property.",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "description": "Address of the property a title search has been performed for.",
+            "nullable": true
+          },
+          "landDescription": {
+            "type": "string",
+            "description": "Description of the land.",
+            "nullable": true
+          },
+          "landDescriptionDetails": {
+            "$ref": "#/components/schemas/LandDescriptionDetails"
+          },
+          "registeredOwners": {
+            "$ref": "#/components/schemas/RegisteredOwner"
+          },
+          "reservations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list of rights associated with Crown land."
+          },
+          "provisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list of conditions relating to use of land."
+          },
+          "dealings": {
+            "$ref": "#/components/schemas/Dealings"
+          },
+          "otherEasements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list of the additional rights relating to the use of the specified parcel of land."
+          },
+          "conditionsAndCovenants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list of agreements requiring parties to do, or refrain from doing, a specified action."
+          },
+          "scheduleOfUnitEntitlement": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleOfUnitEntitlement"
+            },
+            "description": "A schedule on community and strata titles listing the individual entitlement of every lot in the scheme."
+          },
+          "notations": {
+            "$ref": "#/components/schemas/Notations"
+          },
+          "recentActivity": {
+            "$ref": "#/components/schemas/RecentActivity"
+          },
+          "unregisteredDealings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "administrativeAdvices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdministrativeAdvice"
+            },
+            "description": "Notations, usually authorised by statute, advising of present or future conditions impacting the land."
+          },
+          "additionalInformation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdditionalInformation"
+            },
+            "description": "Any additional information about the property. (Common for VIC).\r\n\r\nPossible values per jurisdiction: \r\n\r\n|State | Possible values|\r\n|------|----------------|\r\n|VIC   |`Owners Corporations` |\r\n|NSW   |`Schedule of Parcels` |\r\n|QLD   |                |\r\n|WA    |`Note`          |\r\n|SA    |`Administrative Interest`, `License`, `Estate Type` |\r\n|NT    |                |\r\n|TAS   |                |\r\n|ACT   |                |",
+            "nullable": true
+          },
+          "otherInformation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherInformation"
+            },
+            "description": "Any other information mentioned on a title which does not fit other categories.",
+            "nullable": true,
+            "deprecated": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "securityInformation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityInformation"
+            },
+            "description": "Security information relating to the data returned."
+          },
+          "documentOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentOrder"
+            },
+            "description": "Document ordered for plans"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleSearchPackageFreeResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "retrievalUrl": {
+            "type": "string",
+            "description": "URL to the data retrieval endpoint of the package free title search.",
+            "nullable": true
+          },
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TitleResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleSearchResponse": {
+        "required": [
+          "clientReference"
+        ],
+        "type": "object",
+        "properties": {
+          "titleAlertOrderId": {
+            "type": "integer",
+            "description": "Id of the title alert order if the order has been placed.",
+            "format": "int32",
+            "nullable": true
+          },
+          "relatedTitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedTitle"
+            },
+            "description": "List of the related (accessory) to the original property titles e.g. title reference of the car space."
+          },
+          "isCached": {
+            "type": "boolean",
+            "description": "Identifies if the data returned is cached."
+          },
+          "fileUrl": {
+            "type": "string",
+            "description": "URL to the file (document) of the order to download.",
+            "nullable": true
+          },
+          "totalFee": {
+            "type": "number",
+            "description": "Total fee of the order placed.",
+            "format": "double"
+          },
+          "totalFeeGst": {
+            "type": "number",
+            "description": "GST component of the total fee.",
+            "format": "double"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TitleResponse"
+          },
+          "orderId": {
+            "type": "integer",
+            "description": "Id of the order placed.",
+            "format": "int32"
+          },
+          "dateOrdered": {
+            "type": "string",
+            "description": "Date and time the order was placed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "example": "2024-11-07T11:21:47.227+10:00"
+          },
+          "dateCompleted": {
+            "type": "string",
+            "description": "Date and time the order was completed in ISO 8601 format (AEST)",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2024-11-07T11:21:49.684+10:00"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "User friendly status message of the order.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Status message of the async order.",
+            "nullable": true,
+            "example": "Pending"
+          },
+          "clientReference": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+            "description": "Unique, alphanumeric identifier provided by the user to identify\r\nthe matter/project that the search relates to",
+            "example": "AT30128"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleType": {
+        "enum": [
+          "CertificateOfTitle",
+          "CrownLease",
+          "CrownRecord"
+        ],
+        "type": "string",
+        "description": "A field indicating which title type to search for\r\n(**SA ONLY**, ignored on other states)"
+      },
+      "UnhandledExceptionProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
+      },
+      "UserOverrideOptions": {
+        "type": "object",
+        "properties": {
+          "overrideUser": {
+            "type": "boolean",
+            "description": "Whether to override the user associated with orders"
+          },
+          "name": {
+            "type": "string",
+            "description": "The users name to be used for overriding. \r\nIf the user does not exist and <see cref=\"P:InfoTrack.AuApi.Domain.Models.Common.UserOverrideOptions.CreateIfNotExisting\">CreateIfNotExisting</see> is set to ```true``` the new user will be created with this name as it's username",
+            "nullable": true
+          },
+          "createIfNotExisting": {
+            "type": "boolean",
+            "description": "Allows for the creation of a new user if it doesn't exist. The new user will be created with a username and name of InfoTrack.AuApi.Domain.Models.Common.UserOverrideOptions.Name."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Provides options for overriding which user will be associated with the orders placed."
+      },
+      "WaDealingOptions": {
+        "type": "object",
+        "properties": {
+          "documentType": {
+            "$ref": "#/components/schemas/WaDocumentSearchType"
+          },
+          "year": {
+            "maximum": 1969,
+            "minimum": 1875,
+            "type": "integer",
+            "description": "Year applies for documents lodged between 1875 and 1969.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Dealing options - Only required to search for documents lodged between 1875 and 1969"
+      },
+      "WaDocumentSearchType": {
+        "enum": [
+          "ApplicationOwnership",
+          "ApplicationEncumbrance",
+          "Caveat",
+          "CaveatRegistrar",
+          "Charge",
+          "DeedOfTrust",
+          "Easement",
+          "ExtensionOfLease",
+          "Lease",
+          "Mortgage",
+          "Memorial",
+          "PowerOfAttorney",
+          "RestrictiveCovenantDeed",
+          "SurrenderLease",
+          "SurrenderEasement",
+          "Transfer",
+          "TransferOfLease",
+          "TransferOfMortgage",
+          "WithdrawalOfCaveat"
+        ],
+        "type": "string",
+        "description": "Document type applies for documents lodged between 1875 and 1969."
+      },
+      "WaOptions": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/WaPlanOptions"
+          },
+          "dealing": {
+            "$ref": "#/components/schemas/WaDealingOptions"
+          }
+        },
+        "additionalProperties": false,
+        "description": "WA options"
+      },
+      "WaPlanOptions": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "nullable": true
+          },
+          "lotNumber": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Plan options - allows for specifing the lot and section number for a plan or diagram."
+      },
+      "Warning": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "http",
+        "description": "### JWT Authorization header using the ApiKey scheme.\n\nInfoTrack can create a key for API access. Include the provided key in the Authorization header as follows:     \n`Authorization: ApiKey <key>`\n",
+        "scheme": "ApiKey"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Files",
+      "description": "Files API provides access for downloading the PDF files associated with an Order"
+    },
+    {
+      "name": "Address"
+    },
+    {
+      "name": "Lot Plan"
+    },
+    {
+      "name": "Owner Name"
+    },
+    {
+      "name": "Title Alert"
+    },
+    {
+      "name": "Title Division"
+    },
+    {
+      "name": "Titles"
+    },
+    {
+      "name": "Documents"
+    }
+  ],
+  "x-tagGroups": [
+    {
+      "name": "National Titles",
+      "tags": [
+        "Titles",
+        "Address",
+        "Owner Name",
+        "Lot Plan",
+        "Title Division",
+        "Title Alert"
+      ]
+    },
+    {
+      "name": "Documents",
+      "tags": [
+        "Documents"
+      ]
+    },
+    {
+      "name": "Files",
+      "tags": [
+        "Files"
+      ]
+    }
+  ]
+}

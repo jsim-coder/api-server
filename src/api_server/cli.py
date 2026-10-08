@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from api_server.csv_templates import load_csv_into_store, write_generated_files
+from api_server.fixtures import build_store
+from api_server.settings import load_settings, repo_root
+
+
+def generate_template_main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Write CSV fixtures and a plain-English call guide from OpenAPI files.")
+    parser.add_argument("--templates-dir", help="Directory for one CSV per OpenAPI file")
+    parser.add_argument("--guides-dir", help="Directory for one Markdown guide per OpenAPI file")
+    args = parser.parse_args(argv)
+    settings = load_settings()
+    root = repo_root()
+    templates_dir = Path(args.templates_dir) if args.templates_dir else root / "fixtures" / "templates"
+    guides_dir = Path(args.guides_dir) if args.guides_dir else root / "fixtures" / "guides"
+    written = write_generated_files(settings.openapi_dir, templates_dir, guides_dir)
+    for path in written:
+        print(path)
+
+
+def load_fixtures_main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Load CSV dummy responses into the fixture store.")
+    parser.add_argument("csv", help="CSV file produced by generate-template")
+    args = parser.parse_args(argv)
+    settings = load_settings()
+    store = build_store(
+        kind=settings.store,
+        path=settings.store_path,
+        table_name=settings.table_name,
+        region=settings.aws_region,
+    )
+    text = Path(args.csv).read_text(encoding="utf-8")
+    count = load_csv_into_store(text, store)
+    print(f"Loaded {count} fixture row(s).")

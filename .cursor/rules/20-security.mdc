@@ -1,0 +1,12 @@
+---
+description: api-server security
+alwaysApply: true
+---
+
+# Security
+
+- Never commit secrets, keys, tokens, or production data.
+- Optional `API_SERVER_KEY` is an environment variable, not a file in git.
+- Treat all request input as untrusted.
+- Least-privilege IAM for the Lambda (table and logs only).
+- Do not log request bodies that may contain personal or financial data.

@@ -1,0 +1,267 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+
+@dataclass(frozen=True)
+class Fixture:
+    method: str
+    path_template: str
+    status: int
+    body: Any
+    query: dict[str, str]
+    scenario: str
+    path_params: dict[str, str] = field(default_factory=dict)
+    request: dict[str, str] = field(default_factory=dict)
+
+
+def match_token(value: Any) -> str | None:
+    if value is None or isinstance(value, (dict, list)):
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else format(value, "g")
+    return str(value)
+
+
+def scalar_fields(body: Any) -> dict[str, str]:
+    if not isinstance(body, dict):
+        return {}
+    fields: dict[str, str] = {}
+    for key, value in body.items():
+        token = match_token(value)
+        if token is not None:
+            fields[str(key)] = token
+    return fields
+
+
+def _tokens(values: dict[str, Any] | None) -> dict[str, str]:
+    tokens: dict[str, str] = {}
+    for key, value in (values or {}).items():
+        token = match_token(value)
+        if token is not None:
+            tokens[str(key)] = token
+    return tokens
+
+
+def match_sort_key(path_params: dict[str, Any] | None, query: dict[str, Any] | None, request: dict[str, Any] | None) -> str:
+    path_tokens = _tokens(path_params)
+    query_tokens = _tokens(query)
+    request_tokens = _tokens(request)
+    if not path_tokens and not query_tokens and not request_tokens:
+        return "DEFAULT"
+    return json.dumps(
+        {"path": path_tokens, "query": query_tokens, "request": request_tokens},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def _satisfies(expected: dict[str, Any] | None, actual: dict[str, Any] | None) -> bool:
+    expected_tokens = _tokens(expected)
+    actual_tokens = _tokens(actual)
+    return all(actual_tokens.get(key) == token for key, token in expected_tokens.items())
+
+
+def constraint_count(fixture: Fixture) -> int:
+    return len(_tokens(fixture.path_params)) + len(_tokens(fixture.query)) + len(_tokens(fixture.request))
+
+
+def select_fixture(
+    rows: list[Fixture],
+    path_params: dict[str, Any] | None,
+    query: dict[str, Any] | None,
+    request: dict[str, Any] | None,
+) -> Fixture | None:
+    matches = [
+        row
+        for row in rows
+        if _satisfies(row.path_params, path_params) and _satisfies(row.query, query) and _satisfies(row.request, request)
+    ]
+    if not matches:
+        return None
+    matches.sort(key=lambda row: (-constraint_count(row), row.scenario))
+    return matches[0]
+
+
+def route_key(method: str, path_template: str) -> str:
+    return f"{method.upper()} {path_template}"
+
+
+class FixtureStore:
+    def get(
+        self,
+        method: str,
+        path_template: str,
+        query: dict[str, str] | None = None,
+        *,
+        path_params: dict[str, str] | None = None,
+        request: dict[str, str] | None = None,
+    ) -> Fixture | None:
+        raise NotImplementedError
+
+    def put(self, fixture: Fixture) -> None:
+        raise NotImplementedError
+
+    def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
+        raise NotImplementedError
+
+
+class MemoryStore(FixtureStore):
+    def __init__(self) -> None:
+        self._rows: dict[str, list[Fixture]] = {}
+
+    def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
+        return list(self._rows.get(route_key(method, path_template), []))
+
+    def get(
+        self,
+        method: str,
+        path_template: str,
+        query: dict[str, str] | None = None,
+        *,
+        path_params: dict[str, str] | None = None,
+        request: dict[str, str] | None = None,
+    ) -> Fixture | None:
+        rows = self.list_for_route(method, path_template)
+        if not rows:
+            return None
+        return select_fixture(rows, path_params or {}, query or {}, request or {})
+
+    def put(self, fixture: Fixture) -> None:
+        key = route_key(fixture.method, fixture.path_template)
+        incoming = match_sort_key(fixture.path_params, fixture.query, fixture.request)
+        rows = [
+            row
+            for row in self._rows.get(key, [])
+            if match_sort_key(row.path_params, row.query, row.request) != incoming
+        ]
+        rows.append(fixture)
+        self._rows[key] = rows
+
+
+class FileStore(MemoryStore):
+    def __init__(self, path: Path) -> None:
+        super().__init__()
+        self.path = path
+        self._load()
+
+    def _load(self) -> None:
+        if not self.path.is_file():
+            return
+        payload = json.loads(self.path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            return
+        for key, rows in payload.items():
+            method, _, template = key.partition(" ")
+            for row in rows or []:
+                super().put(
+                    Fixture(
+                        method=method,
+                        path_template=template,
+                        status=int(row.get("status", 200)),
+                        body=row.get("body"),
+                        query=_tokens(row.get("query") or {}),
+                        scenario=str(row.get("scenario") or "default"),
+                        path_params=_tokens(row.get("path_params") or {}),
+                        request=_tokens(row.get("request") or {}),
+                    )
+                )
+
+    def put(self, fixture: Fixture) -> None:
+        super().put(fixture)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        dumped: dict[str, list[dict[str, Any]]] = {}
+        for key, rows in self._rows.items():
+            dumped[key] = [
+                {
+                    "scenario": row.scenario,
+                    "status": row.status,
+                    "path_params": row.path_params,
+                    "query": row.query,
+                    "request": row.request,
+                    "body": row.body,
+                }
+                for row in rows
+            ]
+        self.path.write_text(json.dumps(dumped, indent=2), encoding="utf-8")
+
+
+class DynamoDbStore(FixtureStore):
+    def __init__(self, table_name: str, region: str) -> None:
+        self.table = boto3.resource("dynamodb", region_name=region).Table(table_name)
+
+    def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
+        items: list[dict[str, Any]] = []
+        query_kwargs: dict[str, Any] = {"KeyConditionExpression": Key("pk").eq(route_key(method, path_template))}
+        while True:
+            response = self.table.query(**query_kwargs)
+            items.extend(response.get("Items") or [])
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                break
+            query_kwargs["ExclusiveStartKey"] = last_key
+        fixtures: list[Fixture] = []
+        for item in items:
+            query = json.loads(item.get("query_json") or "{}")
+            body = json.loads(item.get("body_json") or "null")
+            path_params = json.loads(item.get("path_params_json") or "{}")
+            request = json.loads(item.get("request_json") or "{}")
+            fixtures.append(
+                Fixture(
+                    method=method,
+                    path_template=path_template,
+                    status=int(item.get("status", 200)),
+                    body=body,
+                    query=_tokens(query),
+                    scenario=str(item.get("scenario") or "default"),
+                    path_params=_tokens(path_params),
+                    request=_tokens(request),
+                )
+            )
+        return fixtures
+
+    def get(
+        self,
+        method: str,
+        path_template: str,
+        query: dict[str, str] | None = None,
+        *,
+        path_params: dict[str, str] | None = None,
+        request: dict[str, str] | None = None,
+    ) -> Fixture | None:
+        rows = self.list_for_route(method, path_template)
+        if not rows:
+            return None
+        return select_fixture(rows, path_params or {}, query or {}, request or {})
+
+    def put(self, fixture: Fixture) -> None:
+        self.table.put_item(
+            Item={
+                "pk": route_key(fixture.method, fixture.path_template),
+                "sk": match_sort_key(fixture.path_params, fixture.query, fixture.request),
+                "status": fixture.status,
+                "body_json": json.dumps(fixture.body),
+                "path_params_json": json.dumps(_tokens(fixture.path_params)),
+                "query_json": json.dumps(_tokens(fixture.query)),
+                "request_json": json.dumps(_tokens(fixture.request)),
+                "scenario": fixture.scenario,
+            }
+        )
+
+
+def build_store(*, kind: str, path: Path, table_name: str, region: str) -> FixtureStore:
+    if kind == "dynamodb":
+        return DynamoDbStore(table_name, region)
+    if kind == "memory":
+        return MemoryStore()
+    return FileStore(path)

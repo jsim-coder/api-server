@@ -1,0 +1,18 @@
+---
+description: api-server workspace layout
+alwaysApply: true
+---
+
+# Workspace layout
+
+| Path | Purpose |
+| --- | --- |
+| `openapi/` | Drop OpenAPI/Swagger files |
+| `src/api_server/` | Python package |
+| `tests/` | Pytest |
+| `infrastructure/` | CloudFormation |
+| `scripts/` | Local run and AWS deploy |
+| `docs/` | Decisions and operations |
+| `fixtures/templates/` | CSV templates |
+
+Do not add application source at the repository root. Do not place secrets in git.

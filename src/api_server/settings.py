@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class Settings:
+    openapi_dir: Path
+    store: str
+    store_path: Path
+    table_name: str
+    api_key: str
+    aws_region: str
+
+
+def load_settings(environ: dict[str, str] | None = None, *, root: Path | None = None) -> Settings:
+    env = environ if environ is not None else os.environ
+    base = root if root is not None else repo_root()
+    store = (env.get("API_SERVER_STORE") or "file").strip().lower()
+    table = (env.get("API_SERVER_TABLE") or "").strip()
+    if store not in {"file", "dynamodb"}:
+        raise RuntimeError("API_SERVER_STORE must be file or dynamodb.")
+    if store == "dynamodb" and not table:
+        raise RuntimeError("API_SERVER_TABLE is required when API_SERVER_STORE=dynamodb.")
+    return Settings(
+        openapi_dir=Path(env.get("API_SERVER_OPENAPI_DIR", str(base / "openapi"))),
+        store=store,
+        store_path=Path(env.get("API_SERVER_STORE_PATH", str(base / "fixtures" / "store.json"))),
+        table_name=table,
+        api_key=(env.get("API_SERVER_KEY") or "").strip(),
+        aws_region=(env.get("AWS_REGION") or env.get("AWS_DEFAULT_REGION") or "ap-southeast-2").strip(),
+    )

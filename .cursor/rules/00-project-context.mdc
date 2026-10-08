@@ -1,0 +1,18 @@
+---
+description: api-server project context
+alwaysApply: true
+---
+
+# api-server project context
+
+api-server is a standalone serverless mock of enterprise REST APIs used to test Mitigate.
+
+- Windows is the primary development environment.
+- Australian English is required.
+- Python for the mock engine.
+- One Lambda for all OpenAPI routes.
+- HTTP API front door, DynamoDB on-demand for dummy responses.
+- No custom domain. No secrets in git.
+- Do not invent Mitigate product features here.
+
+When the user drops a spec into `openapi/`, add route coverage by loading that spec. Do not create a new Lambda per path.

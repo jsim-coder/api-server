@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
+.local/
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Build output
+dist/
+build/
+*.egg-info/
+lambda-stage/
+
+# Test and coverage output
+.coverage
+htmlcov/
+coverage.xml
+
+# Local fixture data (templates stay in git)
+fixtures/store.json
+
+# AWS artefacts
+.aws-sam/
+cdk.out/
+terraform.tfstate
+terraform.tfstate.*
+.terraform/

@@ -1,0 +1,74 @@
+openapi: 3.0.3
+info:
+  title: Sample enterprise route
+  version: 1.0.0
+paths:
+  /v1/my_route:
+    get:
+      operationId: getMyRoute
+      parameters:
+        - name: id
+          in: query
+          schema:
+            type: string
+        - name: something
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Dummy success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  something:
+                    type: string
+        "404":
+          description: Missing dummy
+  /v1/orders:
+    post:
+      operationId: createOrder
+      summary: Place a sample order
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [NSW, VIC, QLD]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titleReference, clientReference]
+              properties:
+                titleReference:
+                  type: string
+                clientReference:
+                  type: string
+                rush:
+                  type: boolean
+      responses:
+        "200":
+          description: Order accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orderId:
+                    type: integer
+                  titleReference:
+                    type: string
+                  clientReference:
+                    type: string
+                  state:
+                    type: string
+                  status:
+                    type: string
+                    enum: [Pending, Complete, Error]

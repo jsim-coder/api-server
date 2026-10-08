@@ -1,0 +1,16 @@
+---
+description: api-server testing
+alwaysApply: true
+---
+
+# Testing
+
+Every behaviour change should cover:
+
+- Matching an OpenAPI path (including `/v1` and query strings).
+- Unknown routes (`404`).
+- Matched routes with no dummy row (`501`).
+- Loaded dummy JSON (`200` or the status in the CSV).
+- Validation of CSV template generation.
+
+Run `pytest` from the repo root before marking work complete.

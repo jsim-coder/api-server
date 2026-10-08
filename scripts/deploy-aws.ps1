@@ -1,0 +1,80 @@
+<#
+.SYNOPSIS
+  Create or update api-server (HTTP API, one Lambda, DynamoDB fixtures).
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts/deploy-aws.ps1
+#>
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+$region = if ($env:AWS_REGION) { $env:AWS_REGION } elseif ($env:AWS_DEFAULT_REGION) { $env:AWS_DEFAULT_REGION } else { "ap-southeast-2" }
+$environment = if ($env:API_SERVER_ENVIRONMENT) { $env:API_SERVER_ENVIRONMENT } else { "test" }
+$stackName = if ($env:API_SERVER_STACK) { $env:API_SERVER_STACK } else { "api-server-app" }
+$apiKey = if ($env:API_SERVER_KEY) { $env:API_SERVER_KEY } else { "" }
+$template = Join-Path $root "infrastructure\http-api.yaml"
+$python = Join-Path $root ".venv\Scripts\python.exe"
+if (-not (Test-Path $python)) { $python = "python" }
+
+if (-not (Get-Command aws -ErrorAction SilentlyContinue)) {
+    throw "The AWS CLI is not installed or not on PATH."
+}
+
+function Invoke-Aws {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AwsArgs)
+    & aws @AwsArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "AWS CLI failed: aws $($AwsArgs -join ' ')"
+    }
+}
+
+function Ensure-ArtifactBucket([string]$Bucket, [string]$Region) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    aws s3api head-bucket --bucket $Bucket 2>&1 | Out-Null
+    $bucketExists = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = $previous
+    if (-not $bucketExists) {
+        Write-Host "Creating artifact bucket s3://$Bucket"
+        Invoke-Aws s3api create-bucket --bucket $Bucket --region $Region --create-bucket-configuration "LocationConstraint=$Region"
+    }
+}
+
+$accountId = (aws sts get-caller-identity --query Account --output text).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $accountId) {
+    throw "Could not read the AWS account ID."
+}
+
+$artifactBucket = "api-server-$environment-lambda-$accountId"
+Ensure-ArtifactBucket $artifactBucket $region
+$zipPath = Join-Path $env:TEMP "api-server-lambda.zip"
+Write-Host "Packing Lambda zip"
+& $python (Join-Path $root "scripts\pack-lambda.py") $zipPath
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $zipPath)) {
+    throw "Could not pack the Lambda zip."
+}
+$zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant()
+$artifactKey = "functions-$zipHash.zip"
+Write-Host "Uploading s3://$artifactBucket/$artifactKey"
+Invoke-Aws s3 cp $zipPath "s3://$artifactBucket/$artifactKey" --region $region --only-show-errors
+
+Invoke-Aws cloudformation deploy `
+    --template-file $template `
+    --stack-name $stackName `
+    --region $region `
+    --capabilities CAPABILITY_NAMED_IAM `
+    --parameter-overrides "Environment=$environment" "ApiKey=$apiKey" "ArtifactBucket=$artifactBucket" "ArtifactKey=$artifactKey" `
+    --tags Application=api-server Environment=$environment Owner=mitigate CostAllocation=test-api-server `
+    --no-fail-on-empty-changeset
+
+$apiUrl = (aws cloudformation describe-stacks --stack-name $stackName --region $region --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text).Trim()
+$table = (aws cloudformation describe-stacks --stack-name $stackName --region $region --query "Stacks[0].Outputs[?OutputKey=='TableName'].OutputValue" --output text).Trim()
+
+Write-Host ""
+Write-Host "AWS deploy finished."
+Write-Host "Public API base: $apiUrl"
+Write-Host "Health: $apiUrl/health"
+Write-Host "Fixture table: $table"
+Write-Host "Tear down: powershell -ExecutionPolicy Bypass -File scripts/destroy-aws.ps1"
+Write-Host "James_Dev IAM must allow DynamoDB and role mitigate-api-server-* (see docs/operations/iam-deploy.md)."
