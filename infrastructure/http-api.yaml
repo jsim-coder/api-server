@@ -13,6 +13,14 @@ Parameters:
     Type: String
     Default: ""
     NoEcho: true
+  AdminPassword:
+    Type: String
+    Default: ""
+    NoEcho: true
+  AdminSessionSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
   ArtifactBucket:
     Type: String
   ArtifactKey:
@@ -76,6 +84,7 @@ Resources:
                 Action:
                   - dynamodb:GetItem
                   - dynamodb:PutItem
+                  - dynamodb:DeleteItem
                   - dynamodb:Query
                   - dynamodb:BatchWriteItem
                 Resource: !GetAtt FixtureTable.Arn
@@ -105,6 +114,8 @@ Resources:
           API_SERVER_TABLE: !Ref FixtureTable
           API_SERVER_OPENAPI_DIR: /var/task/openapi
           API_SERVER_KEY: !Ref ApiKey
+          API_SERVER_ADMIN_PASSWORD: !Ref AdminPassword
+          API_SERVER_ADMIN_SESSION_SECRET: !Ref AdminSessionSecret
           # AWS_REGION is reserved. Lambda sets it to the function region.
       Tags:
         - Key: Application

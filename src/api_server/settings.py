@@ -17,6 +17,8 @@ class Settings:
     table_name: str
     api_key: str
     aws_region: str
+    admin_password: str = ""
+    admin_session_secret: str = ""
 
 
 def load_settings(environ: dict[str, str] | None = None, *, root: Path | None = None) -> Settings:
@@ -35,4 +37,6 @@ def load_settings(environ: dict[str, str] | None = None, *, root: Path | None = 
         table_name=table,
         api_key=(env.get("API_SERVER_KEY") or "").strip(),
         aws_region=(env.get("AWS_REGION") or env.get("AWS_DEFAULT_REGION") or "ap-southeast-2").strip(),
+        admin_password=(env.get("API_SERVER_ADMIN_PASSWORD") or "").strip(),
+        admin_session_secret=(env.get("API_SERVER_ADMIN_SESSION_SECRET") or "").strip(),
     )

@@ -13,6 +13,11 @@ $region = if ($env:AWS_REGION) { $env:AWS_REGION } elseif ($env:AWS_DEFAULT_REGI
 $environment = if ($env:API_SERVER_ENVIRONMENT) { $env:API_SERVER_ENVIRONMENT } else { "test" }
 $stackName = if ($env:API_SERVER_STACK) { $env:API_SERVER_STACK } else { "api-server-app" }
 $apiKey = if ($env:API_SERVER_KEY) { $env:API_SERVER_KEY } else { "" }
+$adminPassword = if ($env:API_SERVER_ADMIN_PASSWORD) { $env:API_SERVER_ADMIN_PASSWORD } else { "" }
+$adminSession = if ($env:API_SERVER_ADMIN_SESSION_SECRET) { $env:API_SERVER_ADMIN_SESSION_SECRET } else { "" }
+if (-not $adminPassword -or -not $adminSession) {
+    throw "Set API_SERVER_ADMIN_PASSWORD and API_SERVER_ADMIN_SESSION_SECRET before deploy. Do not store them in git."
+}
 $template = Join-Path $root "infrastructure\http-api.yaml"
 $python = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) { $python = "python" }
@@ -64,7 +69,7 @@ Invoke-Aws cloudformation deploy `
     --stack-name $stackName `
     --region $region `
     --capabilities CAPABILITY_NAMED_IAM `
-    --parameter-overrides "Environment=$environment" "ApiKey=$apiKey" "ArtifactBucket=$artifactBucket" "ArtifactKey=$artifactKey" `
+    --parameter-overrides "Environment=$environment" "ApiKey=$apiKey" "AdminPassword=$adminPassword" "AdminSessionSecret=$adminSession" "ArtifactBucket=$artifactBucket" "ArtifactKey=$artifactKey" `
     --tags Application=api-server Environment=$environment Owner=mitigate CostAllocation=test-api-server `
     --no-fail-on-empty-changeset
 
@@ -75,6 +80,7 @@ Write-Host ""
 Write-Host "AWS deploy finished."
 Write-Host "Public API base: $apiUrl"
 Write-Host "Health: $apiUrl/health"
+Write-Host "Admin portal: $apiUrl/admin"
 Write-Host "Fixture table: $table"
 Write-Host "Tear down: powershell -ExecutionPolicy Bypass -File scripts/destroy-aws.ps1"
 Write-Host "James_Dev IAM must allow DynamoDB and role mitigate-api-server-* (see docs/operations/iam-deploy.md)."

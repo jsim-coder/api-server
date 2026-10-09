@@ -13,6 +13,8 @@ class MockResponse:
     status: int
     body: Any
     headers: dict[str, str]
+    raw: bool = False
+    cookies: tuple[str, ...] = ()
 
 
 JSON_HEADERS = {"content-type": "application/json"}

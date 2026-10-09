@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -12,10 +13,8 @@ def pack_lambda(root: Path, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     stage = root / "lambda-stage"
     if stage.exists():
-        for child in stage.rglob("*"):
-            if child.is_file():
-                child.unlink()
-    stage.mkdir(exist_ok=True)
+        shutil.rmtree(stage)
+    stage.mkdir()
     # Lambda is Python 3.12 on arm64. Install that wheel, not the Windows one.
     subprocess.check_call(
         [
@@ -33,6 +32,7 @@ def pack_lambda(root: Path, dest: Path) -> Path:
             "--implementation",
             "cp",
             "--only-binary=:all:",
+            "--upgrade",
             "--quiet",
         ]
     )

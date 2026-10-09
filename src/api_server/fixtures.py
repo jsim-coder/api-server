@@ -112,13 +112,29 @@ class FixtureStore:
     def put(self, fixture: Fixture) -> None:
         raise NotImplementedError
 
+    def delete(self, method: str, path_template: str, sort_key: str) -> None:
+        raise NotImplementedError
+
     def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
+        raise NotImplementedError
+
+    def list_interests(self) -> list[str]:
+        return []
+
+    def save_interests(self, interests: list[str]) -> None:
         raise NotImplementedError
 
 
 class MemoryStore(FixtureStore):
     def __init__(self) -> None:
         self._rows: dict[str, list[Fixture]] = {}
+        self._interests: list[str] = []
+
+    def list_interests(self) -> list[str]:
+        return list(self._interests)
+
+    def save_interests(self, interests: list[str]) -> None:
+        self._interests = sorted(set(interests))
 
     def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
         return list(self._rows.get(route_key(method, path_template), []))
@@ -148,6 +164,12 @@ class MemoryStore(FixtureStore):
         rows.append(fixture)
         self._rows[key] = rows
 
+    def delete(self, method: str, path_template: str, sort_key: str) -> None:
+        key = route_key(method, path_template)
+        self._rows[key] = [
+            row for row in self._rows.get(key, []) if match_sort_key(row.path_params, row.query, row.request) != sort_key
+        ]
+
 
 class FileStore(MemoryStore):
     def __init__(self, path: Path) -> None:
@@ -161,7 +183,14 @@ class FileStore(MemoryStore):
         payload = json.loads(self.path.read_text(encoding="utf-8"))
         if not isinstance(payload, dict):
             return
+        portal = payload.get("__portal__")
+        if isinstance(portal, dict):
+            saved = portal.get("interests") or []
+            if isinstance(saved, list):
+                self._interests = sorted(str(item) for item in saved)
         for key, rows in payload.items():
+            if key.startswith("__") or not isinstance(rows, list):
+                continue
             method, _, template = key.partition(" ")
             for row in rows or []:
                 super().put(
@@ -179,8 +208,19 @@ class FileStore(MemoryStore):
 
     def put(self, fixture: Fixture) -> None:
         super().put(fixture)
+        self._write()
+
+    def delete(self, method: str, path_template: str, sort_key: str) -> None:
+        super().delete(method, path_template, sort_key)
+        self._write()
+
+    def save_interests(self, interests: list[str]) -> None:
+        super().save_interests(interests)
+        self._write()
+
+    def _write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        dumped: dict[str, list[dict[str, Any]]] = {}
+        dumped: dict[str, Any] = {}
         for key, rows in self._rows.items():
             dumped[key] = [
                 {
@@ -193,6 +233,7 @@ class FileStore(MemoryStore):
                 }
                 for row in rows
             ]
+        dumped["__portal__"] = {"interests": self._interests}
         self.path.write_text(json.dumps(dumped, indent=2), encoding="utf-8")
 
 
@@ -255,6 +296,25 @@ class DynamoDbStore(FixtureStore):
                 "query_json": json.dumps(_tokens(fixture.query)),
                 "request_json": json.dumps(_tokens(fixture.request)),
                 "scenario": fixture.scenario,
+            }
+        )
+
+    def delete(self, method: str, path_template: str, sort_key: str) -> None:
+        self.table.delete_item(Key={"pk": route_key(method, path_template), "sk": sort_key})
+
+    def list_interests(self) -> list[str]:
+        item = self.table.get_item(Key={"pk": "ADMIN#portal", "sk": "interests"}).get("Item") or {}
+        saved = json.loads(item.get("interests_json") or "[]")
+        if not isinstance(saved, list):
+            return []
+        return sorted(str(entry) for entry in saved)
+
+    def save_interests(self, interests: list[str]) -> None:
+        self.table.put_item(
+            Item={
+                "pk": "ADMIN#portal",
+                "sk": "interests",
+                "interests_json": json.dumps(sorted(set(interests))),
             }
         )
 

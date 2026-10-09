@@ -53,6 +53,8 @@ Adding or changing a spec requires a **redeploy** (specs are packed into the Lam
 
 IAM: see `docs/operations/iam-deploy.md`. `James_Dev` today can create `mitigate-*` roles; this stack uses `mitigate-api-server-test-lambda`. DynamoDB permissions must be added to the deploy user.
 
+The admin portal is `/admin` on the API base URL. Sign in as `admin`. Set `API_SERVER_ADMIN_PASSWORD` and `API_SERVER_ADMIN_SESSION_SECRET` in the shell before deploy. Do not commit those values. The mock routes stay available without that sign-in.
+
 ## Layout
 
 | Path | Purpose |

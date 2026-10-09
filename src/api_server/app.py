@@ -6,7 +6,8 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from api_server.engine import MockEngine
+from api_server.admin_portal import handle_admin, is_admin_path, request_is_https
+from api_server.engine import MockEngine, MockResponse
 from api_server.fixtures import build_store
 from api_server.settings import Settings, load_settings
 
@@ -38,7 +39,22 @@ def create_app(settings: Settings | None = None, engine: MockEngine | None = Non
 
     @application.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"])
     async def catch_all(request: Request, full_path: str) -> Response:
+        path = f"/{full_path}"
         query = {key: value for key, value in request.query_params.multi_items()}
+        headers = dict(request.headers)
+        if is_admin_path(path):
+            payload = await request.body()
+            result = handle_admin(
+                mock,
+                request.method,
+                path,
+                query,
+                headers,
+                payload,
+                request.headers.get("content-type", ""),
+                https=request_is_https(headers),
+            )
+            return _to_response(result)
         raw: Any = None
         if request.method not in {"GET", "HEAD"}:
             content_type = request.headers.get("content-type", "")
@@ -47,13 +63,17 @@ def create_app(settings: Settings | None = None, engine: MockEngine | None = Non
             else:
                 payload = await request.body()
                 raw = payload.decode("utf-8", errors="replace") if payload else None
-        result = mock.dispatch(
-            request.method,
-            f"/{full_path}",
-            query=query,
-            headers=dict(request.headers),
-            body=raw,
-        )
-        return JSONResponse(status_code=result.status, content=result.body, headers=result.headers)
+        result = mock.dispatch(request.method, path, query=query, headers=headers, body=raw)
+        return _to_response(result)
 
     return application
+
+
+def _to_response(result: MockResponse) -> Response:
+    if result.raw:
+        response: Response = Response(content=result.body, status_code=result.status, headers=result.headers)
+    else:
+        response = JSONResponse(status_code=result.status, content=result.body, headers=result.headers)
+    for cookie in result.cookies:
+        response.headers.append("set-cookie", cookie)
+    return response
