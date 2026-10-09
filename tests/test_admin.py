@@ -234,6 +234,8 @@ def test_route_table_edits_request_and_keeps_nested_response(settings, store) ->
     assert page.status_code == 200
     assert "Request" in page.text
     assert "Response" in page.text
+    assert "Place a sample order Creates a sample order from a title reference." in page.text
+    assert "grid-scroll" in page.text
     assert "clientReference" in page.text
     original = match_sort_key({}, {"state": "NSW"}, {"clientReference": "OLD", "titleReference": "1861/1"})
     saved = client.post(
@@ -441,6 +443,51 @@ def test_interest_rejects_an_unknown_route(settings, store) -> None:
     assert store.list_interests() == []
 
 
+def test_webhook_sits_between_the_route_lists_and_sends_the_payload(settings, store, monkeypatch) -> None:
+    client = _portal(settings, store)
+    denied = client.get("/admin/webhook", follow_redirects=False)
+    assert denied.status_code == 303
+    token = _sign_in(client)
+    routes = client.get("/admin")
+    assert routes.text.index("APIs of interest") < routes.text.index("Webhook") < routes.text.index("All APIs")
+    saved = client.post(
+        "/admin/webhook",
+        data={"token": token, "action": "save", "url": "https://callback.test/notify", "payload": '{"orderId": "1"}'},
+        follow_redirects=False,
+    )
+    assert saved.status_code == 303
+    page = client.get("/admin/webhook")
+    assert "https://callback.test/notify" in page.text
+    assert "orderId" in page.text
+    example = client.post(
+        "/admin/webhook",
+        data={"token": token, "action": "example-error", "url": "https://callback.test/notify", "payload": "{}"},
+    )
+    assert "The request could not be verified" in example.text
+    sent: dict[str, str] = {}
+
+    def capture(url: str, payload: str) -> tuple[int, str]:
+        sent["url"] = url
+        sent["payload"] = payload
+        return 202, '{"ok": true}'
+
+    monkeypatch.setattr("api_server.admin_portal._post_callback", capture)
+    result = client.post(
+        "/admin/webhook",
+        data={"token": token, "action": "send", "url": "https://callback.test/notify", "payload": '{"orderId": "307123"}'},
+    )
+    assert result.status_code == 200
+    assert "HTTP 202" in result.text
+    assert sent["url"] == "https://callback.test/notify"
+    assert json.loads(sent["payload"])["orderId"] == "307123"
+    rejected = client.post(
+        "/admin/webhook",
+        data={"token": token, "action": "send", "url": "http://169.254.169.254/latest", "payload": "{}"},
+    )
+    assert rejected.status_code == 400
+    assert "not allowed" in rejected.text
+
+
 def test_file_store_keeps_interests_apart_from_fixture_rows(tmp_path) -> None:
     path = tmp_path / "store.json"
     store = FileStore(path)
@@ -455,8 +502,10 @@ def test_file_store_keeps_interests_apart_from_fixture_rows(tmp_path) -> None:
         )
     )
     store.save_interests(["GET /v1/my_route"])
+    store.save_webhook("https://callback.test/notify", '{"orderId": "1"}')
     reloaded = FileStore(path)
     assert reloaded.list_interests() == ["GET /v1/my_route"]
+    assert reloaded.get_webhook() == ("https://callback.test/notify", '{"orderId": "1"}')
     loaded = reloaded.get("GET", "/v1/my_route", {"id": "a"})
     assert loaded is not None
     assert loaded.body == {"value": "kept"}

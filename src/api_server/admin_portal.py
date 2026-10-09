@@ -6,12 +6,14 @@ import hmac
 import html
 import json
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from email import message_from_bytes
 from email.policy import default
 from io import StringIO
 from typing import Any
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from api_server.csv_templates import fixtures_from_csv, fixtures_to_csv
 from api_server.engine import MockEngine, MockResponse
@@ -51,14 +53,22 @@ button, .button { background: #0b5cab; color: #fff; border: 0; padding: 0.45rem 
 button.quiet { background: #5c6770; }
 .error { color: #8d1d1d; }
 .note { color: #3d4a57; }
+pre.card { white-space: pre-wrap; overflow-x: auto; font-family: Consolas, monospace; font-size: 0.85rem; }
 hr.split { border: 0; border-top: 2px solid #1c2430; margin: 1.75rem 0 0.25rem; }
 td.tick { width: 2.5rem; text-align: center; }
 td.tick form { margin: 0; }
 td.tick input { width: 1.1rem; height: 1.1rem; }
 td.about { font-size: 0.9rem; color: #3d4a57; }
+.grid-scroll { max-height: calc(100vh - 14rem); overflow: auto; border: 1px solid #d5dbe3; }
+table.grid { border-collapse: separate; border-spacing: 0; }
+table.grid thead th { position: sticky; z-index: 3; background: #fff; }
+table.grid thead tr:first-child th { top: 0; z-index: 4; }
+table.grid thead tr:nth-child(2) th { top: 2.6rem; }
 table.grid th.group { text-align: center; font-size: 0.95rem; }
 table.grid th.req, table.grid td.req { background: #e7eef6; }
+table.grid thead th.req { background: #e7eef6; }
 table.grid th.res, table.grid td.res { background: #fff4e5; }
+table.grid thead th.res { background: #fff4e5; }
 table.grid .res-start { border-left: 4px solid #1c2430; }
 table.grid input[type="text"], table.grid input[type="number"] { width: 8rem; }
 table.grid textarea { min-height: 5rem; min-width: 16rem; }
@@ -106,6 +116,10 @@ def handle_admin(
         return _upload_all(engine, form, session, https=https)
     if path_only == "/admin/export" and method.upper() == "GET":
         return _export_csv(engine, query or {}, session)
+    if path_only == "/admin/webhook" and method.upper() == "GET":
+        return _webhook_page(engine, query or {}, session)
+    if path_only == "/admin/webhook" and method.upper() == "POST":
+        return _webhook_post(engine, form, session, https=https)
     if path_only == "/admin/route" and method.upper() == "GET":
         return _route_page(engine, query or {}, session, error="")
     if path_only == "/admin/route" and method.upper() == "POST":
@@ -162,12 +176,183 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
     <h2>APIs of interest</h2>
     {interest_table}
     <hr class="split">
+    <p><a class="button" href="/admin/webhook">Webhook</a></p>
+    <hr class="split">
     <h2>All APIs</h2>
     {_route_table(engine, list(engine.operations), interests, token)}
     {upload}
     {export}
     """
     return _page(200, _layout("API routes", body, signed_in=True, token=token))
+
+
+WEBHOOK_EXAMPLES: dict[str, dict[str, Any]] = {
+    "title": {
+        "orderId": "307123",
+        "orderStatus": "Complete",
+        "displayStatus": "",
+        "failureReason": "",
+        "clientReference": "Reference-001",
+        "statusDate": "11/06/2021",
+        "href": "https://stagesearch.infotrack.com.au/services/au-api/v3/api/national/titles/307123",
+        "titleOrders": [],
+        "documentOrders": [{"orderId": 308989, "status": "Complete", "description": "Crown Plan 340"}],
+    },
+    "address": {
+        "orderId": "82891484",
+        "orderStatus": "Complete",
+        "displayStatus": "",
+        "failureReason": "",
+        "clientReference": "Reference-001",
+        "statusDate": "11/06/2021",
+        "href": "https://stagesearch.infotrack.com.au/service/au-api/v3/api/national/titles/address/82891484",
+        "titleOrders": [
+            {
+                "orderId": 82891488,
+                "status": "Complete",
+                "titleReference": "11023/340",
+                "url": "https://stagesearch.infotrack.com.au/services/au-api/v3/api/national/titles/82891488",
+                "documentOrders": [],
+            }
+        ],
+        "documentOrders": [],
+    },
+    "document": {
+        "orderId": "308123",
+        "orderStatus": "Complete",
+        "displayStatus": "",
+        "failureReason": "",
+        "clientReference": "Reference-002",
+        "statusDate": "05/12/2025",
+        "href": "https://stagesearch.infotrack.com.au/services/au-api/v3/api/national/documents/308123",
+        "titleOrders": [],
+        "documentOrders": [],
+    },
+    "error": {
+        "orderId": "95719400",
+        "orderStatus": "Error",
+        "displayStatus": "The request could not be verified",
+        "failureReason": "There was an error processing your request. 11067/782 could not be verified",
+        "clientReference": "Reference-001",
+        "statusDate": "03/03/2022",
+        "href": "https://stagesearch.infotrack.com.au/service/au-api/v3/api/national/titles/95719394",
+        "titleOrders": [],
+    },
+}
+
+
+def _webhook_page(
+    engine: MockEngine,
+    query: dict[str, str],
+    token: str,
+    *,
+    error: str = "",
+    url: str | None = None,
+    payload: str | None = None,
+    result: tuple[int, str] | None = None,
+) -> MockResponse:
+    stored_url, stored_payload = engine.store.get_webhook()
+    if url is None:
+        url = stored_url
+    if payload is None:
+        payload = stored_payload
+    notice = ""
+    if error:
+        notice = f"<p class=\"error\" role=\"alert\">{html.escape(error)}</p>"
+    elif query.get("saved") == "1":
+        notice = "<p class=\"note\" role=\"status\">Saved.</p>"
+    result_html = ""
+    if result is not None:
+        status, body = result
+        result_html = (
+            "<h2>Callback response</h2>"
+            f"<p class=\"note\" role=\"status\">HTTP {status}</p>"
+            f"<pre class=\"card\">{html.escape(body)}</pre>"
+        )
+    examples = "".join(
+        f"<button class=\"quiet\" type=\"submit\" name=\"action\" value=\"example-{html.escape(name)}\">{html.escape(label)}</button> "
+        for name, label in (
+            ("title", "Title reference"),
+            ("address", "Address or owner"),
+            ("document", "Document"),
+            ("error", "Error"),
+        )
+    )
+    body = f"""
+    <p><a href="/admin">All routes</a></p>
+    <h1>Webhook</h1>
+    <p>Send an order notification to a callback URL. Paste the JSON, or load an example.</p>
+    {notice}
+    <form method="post" action="/admin/webhook" class="card">
+      <input type="hidden" name="token" value="{html.escape(token)}">
+      <label for="url">Callback URL</label>
+      <input id="url" name="url" type="text" value="{html.escape(url)}">
+      <label for="payload">Payload</label>
+      <textarea id="payload" name="payload">{html.escape(payload)}</textarea>
+      <p><button type="submit" name="action" value="save">Save</button> <button type="submit" name="action" value="send">Send</button></p>
+      <p>{examples}</p>
+    </form>
+    {result_html}
+    """
+    status_code = 400 if error else 200
+    return _page(status_code, _layout("Webhook", body, signed_in=True, token=token))
+
+
+def _webhook_post(engine: MockEngine, form: dict[str, str], token: str, *, https: bool) -> MockResponse:
+    action = form.get("action") or "save"
+    url = (form.get("url") or "").strip()
+    payload = form.get("payload") or ""
+    if action.startswith("example-"):
+        example = WEBHOOK_EXAMPLES.get(action.removeprefix("example-"))
+        if example is None:
+            return _webhook_page(engine, {}, token, error="That example is not available.", url=url, payload=payload)
+        payload = json.dumps(example, indent=2)
+        engine.store.save_webhook(url, payload)
+        return _webhook_page(engine, {}, token, url=url, payload=payload)
+    if len(payload) > 100_000:
+        return _webhook_page(engine, {}, token, error="The payload is too large.", url=url, payload=payload[:100_000])
+    if action == "send":
+        error = _callback_url_error(url)
+        if error:
+            return _webhook_page(engine, {}, token, error=error, url=url, payload=payload)
+        try:
+            json.loads(payload)
+        except json.JSONDecodeError:
+            return _webhook_page(engine, {}, token, error="The payload must be JSON.", url=url, payload=payload)
+        engine.store.save_webhook(url, payload)
+        try:
+            result = _post_callback(url, payload)
+        except urllib.error.URLError:
+            return _webhook_page(engine, {}, token, error="The callback could not be reached.", url=url, payload=payload)
+        return _webhook_page(engine, {}, token, url=url, payload=payload, result=result)
+    engine.store.save_webhook(url, payload)
+    return _redirect("/admin/webhook?saved=1", https=https)
+
+
+def _callback_url_error(url: str) -> str:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or not host:
+        return "The callback URL must start with http:// or https://."
+    if host in {"169.254.169.254", "metadata.google.internal"}:
+        return "That callback URL is not allowed."
+    return ""
+
+
+def _post_callback(url: str, payload: str) -> tuple[int, str]:
+    request = urllib.request.Request(
+        url,
+        data=payload.encode("utf-8"),
+        headers={"content-type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            raw = response.read(8000)
+            return int(response.status), raw.decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        raw = exc.read(8000)
+        return int(exc.code), raw.decode("utf-8", errors="replace")
 
 
 def _route_table(engine: MockEngine, operations: list[Operation], interests: set[str], token: str) -> str:
@@ -339,8 +524,12 @@ def _route_heading(operation: Operation) -> str:
     method = _route_method(operation)
     title = f"{operation.spec_name} {method} {operation.path_template}"
     heading = f"<h1>{html.escape(title)}</h1>"
-    if operation.summary:
-        heading += f"<p>{html.escape(_plain(operation.summary))}</p>"
+    summary = _plain(operation.summary)
+    description = _plain(operation.description)
+    if description and description != summary:
+        summary = f"{summary} {description}".strip()
+    if summary:
+        heading += f"<p>{html.escape(summary)}</p>"
     return heading
 
 
@@ -708,7 +897,7 @@ def _samples_table(
       <input type="hidden" name="path" value="{html.escape(path)}">
       <input type="hidden" name="action" value="save">
       <input type="hidden" name="row_count" value="{row_count}">
-      <div class="wrap"><table class="grid">
+      <div class="wrap grid-scroll"><table class="grid">
         <thead>{group}</thead>
         <tbody>{''.join(body_rows)}</tbody>
       </table></div>

@@ -124,17 +124,32 @@ class FixtureStore:
     def save_interests(self, interests: list[str]) -> None:
         raise NotImplementedError
 
+    def get_webhook(self) -> tuple[str, str]:
+        return "", ""
+
+    def save_webhook(self, url: str, payload: str) -> None:
+        raise NotImplementedError
+
 
 class MemoryStore(FixtureStore):
     def __init__(self) -> None:
         self._rows: dict[str, list[Fixture]] = {}
         self._interests: list[str] = []
+        self._webhook_url = ""
+        self._webhook_payload = ""
 
     def list_interests(self) -> list[str]:
         return list(self._interests)
 
     def save_interests(self, interests: list[str]) -> None:
         self._interests = sorted(set(interests))
+
+    def get_webhook(self) -> tuple[str, str]:
+        return self._webhook_url, self._webhook_payload
+
+    def save_webhook(self, url: str, payload: str) -> None:
+        self._webhook_url = url
+        self._webhook_payload = payload
 
     def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
         return list(self._rows.get(route_key(method, path_template), []))
@@ -188,6 +203,10 @@ class FileStore(MemoryStore):
             saved = portal.get("interests") or []
             if isinstance(saved, list):
                 self._interests = sorted(str(item) for item in saved)
+            hook = portal.get("webhook")
+            if isinstance(hook, dict):
+                self._webhook_url = str(hook.get("url") or "")
+                self._webhook_payload = str(hook.get("payload") or "")
         for key, rows in payload.items():
             if key.startswith("__") or not isinstance(rows, list):
                 continue
@@ -218,6 +237,10 @@ class FileStore(MemoryStore):
         super().save_interests(interests)
         self._write()
 
+    def save_webhook(self, url: str, payload: str) -> None:
+        super().save_webhook(url, payload)
+        self._write()
+
     def _write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         dumped: dict[str, Any] = {}
@@ -233,7 +256,10 @@ class FileStore(MemoryStore):
                 }
                 for row in rows
             ]
-        dumped["__portal__"] = {"interests": self._interests}
+        dumped["__portal__"] = {
+            "interests": self._interests,
+            "webhook": {"url": self._webhook_url, "payload": self._webhook_payload},
+        }
         self.path.write_text(json.dumps(dumped, indent=2), encoding="utf-8")
 
 
@@ -317,6 +343,13 @@ class DynamoDbStore(FixtureStore):
                 "interests_json": json.dumps(sorted(set(interests))),
             }
         )
+
+    def get_webhook(self) -> tuple[str, str]:
+        item = self.table.get_item(Key={"pk": "ADMIN#portal", "sk": "webhook"}).get("Item") or {}
+        return str(item.get("url") or ""), str(item.get("payload") or "")
+
+    def save_webhook(self, url: str, payload: str) -> None:
+        self.table.put_item(Item={"pk": "ADMIN#portal", "sk": "webhook", "url": url, "payload": payload})
 
 
 def build_store(*, kind: str, path: Path, table_name: str, region: str) -> FixtureStore:
