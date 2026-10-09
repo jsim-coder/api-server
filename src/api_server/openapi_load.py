@@ -16,6 +16,8 @@ class Operation:
     path_template: str
     operation_id: str
     spec: dict[str, Any]
+    summary: str = ""
+    description: str = ""
 
 
 _PARAM = re.compile(r"\{[^/}]+\}")
@@ -67,6 +69,8 @@ def operations_from_specs(specs: list[dict[str, Any]]) -> list[Operation]:
                         path_template=full,
                         operation_id=op_id,
                         spec=spec,
+                        summary=str(op.get("summary") or item.get("summary") or "").strip(),
+                        description=str(op.get("description") or item.get("description") or "").strip(),
                     )
                 )
     return found

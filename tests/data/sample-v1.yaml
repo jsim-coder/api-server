@@ -33,6 +33,7 @@ paths:
     post:
       operationId: createOrder
       summary: Place a sample order
+      description: Creates a sample order from a title reference.
       parameters:
         - name: state
           in: query

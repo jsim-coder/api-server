@@ -214,6 +214,15 @@ def test_lambda_admin_login_sets_a_cookie(monkeypatch, repo_tests) -> None:
     handler_mod._engine = None
 
 
+def test_route_list_shows_summary_and_description(settings, store) -> None:
+    client = _portal(settings, store)
+    _sign_in(client)
+    page = client.get("/admin")
+    assert page.status_code == 200
+    assert "Place a sample order" in page.text
+    assert "Creates a sample order from a title reference." in page.text
+
+
 def test_interest_tick_moves_a_route_above_the_line(settings, store) -> None:
     client = _portal(settings, store)
     token = _sign_in(client)

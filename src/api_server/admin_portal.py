@@ -29,7 +29,7 @@ HTML_HEADERS = {
 
 PAGE_STYLE = """
 body { margin: 0; font-family: "Segoe UI", sans-serif; color: #1c2430; background: #f4f6f8; }
-header, main { width: min(1100px, calc(100% - 2rem)); margin: 0 auto; }
+header, main { width: min(1400px, calc(100% - 2rem)); margin: 0 auto; }
 header { display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 0; }
 h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
 h2 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; }
@@ -51,6 +51,7 @@ hr.split { border: 0; border-top: 2px solid #1c2430; margin: 1.75rem 0 0.25rem; 
 td.tick { width: 2.5rem; text-align: center; }
 td.tick form { margin: 0; }
 td.tick input { width: 1.1rem; height: 1.1rem; }
+td.about { font-size: 0.9rem; color: #3d4a57; }
 """
 
 
@@ -167,15 +168,21 @@ def _route_table(engine: MockEngine, operations: list[Operation], interests: set
             f"<td class=\"tick\">{_interest_box(method, operation.path_template, token, key in interests)}</td>"
             f"<td>{html.escape(method)}</td>"
             f"<td><a href=\"{html.escape(href)}\">{html.escape(operation.path_template)}</a></td>"
+            f"<td class=\"about\">{html.escape(_plain(operation.summary))}</td>"
+            f"<td class=\"about\">{html.escape(_plain(operation.description))}</td>"
             f"<td>{count}</td>"
             "</tr>"
         )
     return (
         "<div class=\"wrap\"><table>"
-        "<thead><tr><th scope=\"col\">Interest</th><th scope=\"col\">Method</th><th scope=\"col\">Path</th><th scope=\"col\">Rows</th></tr></thead>"
+        "<thead><tr><th scope=\"col\">Interest</th><th scope=\"col\">Method</th><th scope=\"col\">Path</th><th scope=\"col\">Summary</th><th scope=\"col\">Description</th><th scope=\"col\">Rows</th></tr></thead>"
         f"<tbody>{''.join(rows)}</tbody>"
         "</table></div>"
     )
+
+
+def _plain(value: str) -> str:
+    return " ".join(value.replace("\r", " ").split())
 
 
 def _interest_box(method: str, path: str, token: str, checked: bool) -> str:
