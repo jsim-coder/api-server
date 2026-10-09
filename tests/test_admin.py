@@ -86,14 +86,14 @@ def test_save_updates_the_api_response(settings, store) -> None:
             "token": token,
             "method": "GET",
             "path": "/v1/my_route",
-            "original_key": original,
-            "scenario": "edit-me",
-            "status": "200",
-            "path_params": "{}",
-            "query": json.dumps({"id": "c", "something": "d"}),
-            "request": "{}",
-            "body": json.dumps({"value": "new"}),
             "action": "save",
+            "row_count": "1",
+            "r0__scenario": "edit-me",
+            "r0__status": "200",
+            "r0__original": original,
+            "r0__request__query__id": "c",
+            "r0__request__query__something": "d",
+            "r0__response__field__value": "new",
         },
         follow_redirects=False,
     )
@@ -124,8 +124,10 @@ def test_delete_removes_the_row(settings, store) -> None:
             "token": token,
             "method": "GET",
             "path": "/v1/my_route",
-            "original_key": match_sort_key({}, {"id": "a"}, {}),
-            "action": "delete",
+            "action": "save",
+            "row_count": "1",
+            "r0__original": match_sort_key({}, {"id": "a"}, {}),
+            "r0__delete": "1",
         },
         follow_redirects=False,
     )
@@ -212,6 +214,183 @@ def test_lambda_admin_login_sets_a_cookie(monkeypatch, repo_tests) -> None:
     assert page["statusCode"] == 200
     assert "/v1/my_route" in page["body"]
     handler_mod._engine = None
+
+
+def test_route_table_edits_request_and_keeps_nested_response(settings, store) -> None:
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v1/orders",
+            status=200,
+            body={"clientReference": "OLD", "orderId": 307121, "data": {"address": "keep"}},
+            query={"state": "NSW"},
+            request={"clientReference": "OLD", "titleReference": "1861/1"},
+            scenario="sample-01",
+        )
+    )
+    client = _portal(settings, store)
+    token = _sign_in(client)
+    page = client.get("/admin/route", params={"method": "POST", "path": "/v1/orders"})
+    assert page.status_code == 200
+    assert "Request" in page.text
+    assert "Response" in page.text
+    assert "clientReference" in page.text
+    original = match_sort_key({}, {"state": "NSW"}, {"clientReference": "OLD", "titleReference": "1861/1"})
+    saved = client.post(
+        "/admin/route",
+        data={
+            "token": token,
+            "method": "POST",
+            "path": "/v1/orders",
+            "action": "save",
+            "row_count": "1",
+            "r0__scenario": "sample-01",
+            "r0__status": "200",
+            "r0__original": original,
+            "r0__request__query__state": "NSW",
+            "r0__request__request__clientReference": "SAME",
+            "r0__request__request__titleReference": "1861/1",
+            "r0__response__field__clientReference": "SAME",
+            "r0__response__field__orderId": "307121",
+            "r0__response__field__data": json.dumps({"address": "keep"}),
+        },
+        follow_redirects=False,
+    )
+    assert saved.status_code == 303
+    row = store.get(
+        "POST",
+        "/v1/orders",
+        {"state": "NSW"},
+        request={"clientReference": "SAME", "titleReference": "1861/1"},
+    )
+    assert row is not None
+    assert row.request["clientReference"] == "SAME"
+    assert row.body["clientReference"] == "SAME"
+    assert row.body["orderId"] == 307121
+    assert row.body["data"] == {"address": "keep"}
+    assert store.get("POST", "/v1/orders", {"state": "NSW"}, request={"clientReference": "OLD", "titleReference": "1861/1"}) is None
+
+
+def test_admin_pages_show_spec_forms_and_csv_export(settings, store) -> None:
+    store.put(
+        Fixture(
+            method="GET",
+            path_template="/v1/my_route",
+            status=200,
+            body={"value": "kept"},
+            query={"id": "a", "something": "b"},
+            scenario="edit-me",
+        )
+    )
+    client = _portal(settings, store)
+    denied = client.get("/admin/export", follow_redirects=False)
+    assert denied.status_code == 303
+    _sign_in(client)
+    routes = client.get("/admin")
+    assert "sample-v1.yaml" in routes.text
+    assert "Export CSV" in routes.text
+    table = client.get("/admin/route", params={"method": "GET", "path": "/v1/my_route"})
+    assert "sample-v1.yaml GET /v1/my_route" in table.text
+    assert "res-start" in table.text
+    assert "Forms" in table.text
+    forms = client.get("/admin/route", params={"method": "GET", "path": "/v1/my_route", "view": "forms"})
+    assert "Request JSON" in forms.text
+    assert "Response JSON" in forms.text
+    assert "Table" in forms.text
+    exported = client.get("/admin/export", params={"method": "GET", "path": "/v1/my_route"})
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert "attachment;" in exported.headers["content-disposition"]
+    assert exported.text.splitlines()[0] == "scenario,status,request query id,request query something,response value"
+    assert "edit-me,200,a,b,kept" in exported.text
+
+
+def test_table_csv_upload_updates_the_open_api(settings, store) -> None:
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v1/orders",
+            status=200,
+            body={"clientReference": "OLD", "orderId": 307121, "data": {"address": "keep"}},
+            query={"state": "NSW"},
+            request={"clientReference": "OLD", "titleReference": "1861/1"},
+            scenario="sample-01",
+        )
+    )
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v1/orders",
+            status=200,
+            body={"clientReference": "OTHER"},
+            query={"state": "VIC"},
+            request={"clientReference": "OTHER", "titleReference": "1861/2"},
+            scenario="sample-02",
+        )
+    )
+    client = _portal(settings, store)
+    token = _sign_in(client)
+    exported = client.get("/admin/export", params={"method": "POST", "path": "/v1/orders"})
+    kept = [line for line in exported.text.splitlines() if not line.startswith("sample-02,")]
+    edited = "\n".join(kept).replace("OLD", "SAME")
+    uploaded = client.post(
+        "/admin/route",
+        data={
+            "token": token,
+            "method": "POST",
+            "path": "/v1/orders",
+            "action": "upload",
+            "csv_text": edited,
+        },
+        follow_redirects=False,
+    )
+    assert uploaded.status_code == 303
+    row = store.get(
+        "POST",
+        "/v1/orders",
+        {"state": "NSW"},
+        request={"clientReference": "SAME", "titleReference": "1861/1"},
+    )
+    assert row is not None
+    assert row.body["clientReference"] == "SAME"
+    assert row.body["orderId"] == 307121
+    assert row.body["data"] == {"address": "keep"}
+    assert store.get("POST", "/v1/orders", {"state": "VIC"}, request={"clientReference": "OTHER", "titleReference": "1861/2"}) is None
+
+
+def test_forms_view_saves_a_row(settings, store) -> None:
+    store.put(
+        Fixture(
+            method="GET",
+            path_template="/v1/my_route",
+            status=200,
+            body={"value": "old"},
+            query={"id": "a"},
+            scenario="edit-me",
+        )
+    )
+    client = _portal(settings, store)
+    token = _sign_in(client)
+    saved = client.post(
+        "/admin/route",
+        data={
+            "token": token,
+            "method": "GET",
+            "path": "/v1/my_route",
+            "action": "save-form",
+            "original_key": match_sort_key({}, {"id": "a"}, {}),
+            "scenario": "edit-me",
+            "status": "200",
+            "path_params": "{}",
+            "query": json.dumps({"id": "a"}),
+            "request": "{}",
+            "body": json.dumps({"value": "from-form"}),
+        },
+        follow_redirects=False,
+    )
+    assert saved.status_code == 303
+    assert "view=forms" in saved.headers["location"]
+    assert client.get("/v1/my_route", params={"id": "a"}).json() == {"value": "from-form"}
 
 
 def test_route_list_shows_summary_and_description(settings, store) -> None:

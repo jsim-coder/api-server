@@ -1,17 +1,21 @@
 from __future__ import annotations
 
+import csv
 import hashlib
 import hmac
 import html
 import json
 import time
+from dataclasses import dataclass
 from email import message_from_bytes
 from email.policy import default
+from io import StringIO
 from typing import Any
 from urllib.parse import parse_qs, urlencode
 
-from api_server.csv_templates import fixtures_from_csv
+from api_server.csv_templates import fixtures_from_csv, fixtures_to_csv
 from api_server.engine import MockEngine, MockResponse
+from api_server.examples import match_fields
 from api_server.fixtures import Fixture, _tokens, match_sort_key, route_key
 from api_server.openapi_load import Operation
 
@@ -52,6 +56,12 @@ td.tick { width: 2.5rem; text-align: center; }
 td.tick form { margin: 0; }
 td.tick input { width: 1.1rem; height: 1.1rem; }
 td.about { font-size: 0.9rem; color: #3d4a57; }
+table.grid th.group { text-align: center; font-size: 0.95rem; }
+table.grid th.req, table.grid td.req { background: #e7eef6; }
+table.grid th.res, table.grid td.res { background: #fff4e5; }
+table.grid .res-start { border-left: 4px solid #1c2430; }
+table.grid input[type="text"], table.grid input[type="number"] { width: 8rem; }
+table.grid textarea { min-height: 5rem; min-width: 16rem; }
 """
 
 
@@ -94,6 +104,8 @@ def handle_admin(
         return _set_interest(engine, form, session, https=https)
     if path_only == "/admin/upload" and method.upper() == "POST":
         return _upload_all(engine, form, session, https=https)
+    if path_only == "/admin/export" and method.upper() == "GET":
+        return _export_csv(engine, query or {}, session)
     if path_only == "/admin/route" and method.upper() == "GET":
         return _route_page(engine, query or {}, session, error="")
     if path_only == "/admin/route" and method.upper() == "POST":
@@ -142,6 +154,7 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
     elif query.get("uploaded"):
         note = f"<p class=\"note\" role=\"status\">Loaded {html.escape(query.get('uploaded', '0'))} row(s).</p>"
     upload = _upload_form("/admin/upload", token, "Upload a CSV in the same shape as the fixture template. Every row in the file is saved.")
+    export = _export_card("/admin/export", "Download every stored row in the fixture file. To edit one API as a table, open that route and export there.")
     body = f"""
     <h1>API routes</h1>
     <p>Tick a route to keep it in APIs of interest. Open a path to edit the responses stored for it.</p>
@@ -152,6 +165,7 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
     <h2>All APIs</h2>
     {_route_table(engine, list(engine.operations), interests, token)}
     {upload}
+    {export}
     """
     return _page(200, _layout("API routes", body, signed_in=True, token=token))
 
@@ -166,6 +180,7 @@ def _route_table(engine: MockEngine, operations: list[Operation], interests: set
         rows.append(
             "<tr>"
             f"<td class=\"tick\">{_interest_box(method, operation.path_template, token, key in interests)}</td>"
+            f"<td>{html.escape(operation.spec_name)}</td>"
             f"<td>{html.escape(method)}</td>"
             f"<td><a href=\"{html.escape(href)}\">{html.escape(operation.path_template)}</a></td>"
             f"<td class=\"about\">{html.escape(_plain(operation.summary))}</td>"
@@ -175,7 +190,7 @@ def _route_table(engine: MockEngine, operations: list[Operation], interests: set
         )
     return (
         "<div class=\"wrap\"><table>"
-        "<thead><tr><th scope=\"col\">Interest</th><th scope=\"col\">Method</th><th scope=\"col\">Path</th><th scope=\"col\">Summary</th><th scope=\"col\">Description</th><th scope=\"col\">Rows</th></tr></thead>"
+        "<thead><tr><th scope=\"col\">Interest</th><th scope=\"col\">Spec</th><th scope=\"col\">Method</th><th scope=\"col\">Path</th><th scope=\"col\">Summary</th><th scope=\"col\">Description</th><th scope=\"col\">Rows</th></tr></thead>"
         f"<tbody>{''.join(rows)}</tbody>"
         "</table></div>"
     )
@@ -225,6 +240,46 @@ def _route_page(
     operation = _find_operation(engine.operations, method, path)
     if operation is None:
         return _page(404, _layout("Route", "<p>That route is not in the OpenAPI file.</p>", signed_in=True, token=token))
+    if query.get("view") == "forms":
+        return _forms_page(engine, query, token, error, draft)
+    fixtures = sorted(engine.store.list_for_route(method, path), key=lambda row: row.scenario)
+    columns = _table_columns(operation, fixtures)
+    notice = ""
+    if error:
+        notice = f"<p class=\"error\" role=\"alert\">{html.escape(error)}</p>"
+    elif query.get("saved") == "1":
+        notice = "<p class=\"note\" role=\"status\">Saved. The API will return this data on the next call.</p>"
+    elif query.get("deleted") == "1":
+        notice = "<p class=\"note\" role=\"status\">Deleted.</p>"
+    elif query.get("uploaded"):
+        notice = f"<p class=\"note\" role=\"status\">Loaded {html.escape(query.get('uploaded', '0'))} row(s) for this route.</p>"
+    back = _route_nav(method, path, forms=True)
+    heading = _route_heading(operation)
+    intro = "<p>Each sample is a row. The blue columns are the request. The amber columns are the response. Change a value such as client reference on every sample, then save.</p>"
+    table = _samples_table(method, path, token, columns, fixtures, draft)
+    export = _export_card(_export_href(method, path), "Download this API with the same columns as the table. Edit the file, then upload it below.")
+    upload = _upload_form(
+        "/admin/route?" + urlencode({"method": method, "path": path}),
+        token,
+        "Upload the CSV exported from this API. The file replaces the rows for this API.",
+        extra={"action": "upload", "method": method, "path": path},
+    )
+    body = back + heading + intro + notice + table + export + upload
+    return _page(400 if error else 200, _layout(f"{operation.spec_name} {method} {path}", body, signed_in=True, token=token))
+
+
+def _forms_page(
+    engine: MockEngine,
+    query: dict[str, str],
+    token: str,
+    error: str,
+    draft: dict[str, str] | None = None,
+) -> MockResponse:
+    method = (query.get("method") or "").upper()
+    path = query.get("path") or ""
+    operation = _find_operation(engine.operations, method, path)
+    if operation is None:
+        return _page(404, _layout("Route", "<p>That route is not in the OpenAPI file.</p>", signed_in=True, token=token))
     fixtures = sorted(engine.store.list_for_route(method, path), key=lambda row: row.scenario)
     forms = []
     draft_used = False
@@ -252,23 +307,66 @@ def _route_page(
     if error and not draft_used:
         add_error = error
     notice = ""
-    if query.get("saved") == "1":
+    if not error and query.get("saved") == "1":
         notice = "<p class=\"note\" role=\"status\">Saved. The API will return this data on the next call.</p>"
-    if query.get("deleted") == "1":
+    elif not error and query.get("deleted") == "1":
         notice = "<p class=\"note\" role=\"status\">Deleted.</p>"
-    if query.get("uploaded"):
+    elif not error and query.get("uploaded"):
         notice = f"<p class=\"note\" role=\"status\">Loaded {html.escape(query.get('uploaded', '0'))} row(s) for this route.</p>"
-    back = "<p><a href=\"/admin\">All routes</a></p>"
-    heading = f"<h1>{html.escape(method)} {html.escape(path)}</h1>"
     intro = "<p>Path parameters, query, and request JSON choose the row. The response JSON is what the API returns.</p>"
+    export = _export_card(_export_href(method, path), "Download this API with the same columns as the table. Edit the file, then upload it below.")
     upload = _upload_form(
-        "/admin/route?" + urlencode({"method": method, "path": path}),
+        "/admin/route?" + urlencode({"method": method, "path": path, "view": "forms"}),
         token,
-        "Upload a CSV. Only rows for this method and path are saved.",
-        extra={"action": "upload", "method": method, "path": path},
+        "Upload the CSV exported from this API. The file replaces the rows for this API.",
+        extra={"action": "upload", "method": method, "path": path, "view": "forms"},
     )
-    body = back + heading + intro + notice + "".join(forms) + "<h2>Add a row</h2>" + _row_form(method, path, token, add_fields, add_error) + upload
-    return _page(400 if error else 200, _layout(f"{method} {path}", body, signed_in=True, token=token))
+    body = (
+        _route_nav(method, path, forms=False)
+        + _route_heading(operation)
+        + intro
+        + notice
+        + "".join(forms)
+        + "<h2>Add a row</h2>"
+        + _row_form(method, path, token, add_fields, add_error)
+        + export
+        + upload
+    )
+    return _page(400 if error else 200, _layout(f"{operation.spec_name} {method} {path}", body, signed_in=True, token=token))
+
+
+def _route_heading(operation: Operation) -> str:
+    method = _route_method(operation)
+    title = f"{operation.spec_name} {method} {operation.path_template}"
+    heading = f"<h1>{html.escape(title)}</h1>"
+    if operation.summary:
+        heading += f"<p>{html.escape(_plain(operation.summary))}</p>"
+    return heading
+
+
+def _route_nav(method: str, path: str, *, forms: bool) -> str:
+    params = {"method": method, "path": path}
+    if forms:
+        params["view"] = "forms"
+        label = "Forms"
+    else:
+        label = "Table"
+    href = "/admin/route?" + urlencode(params)
+    return f"<p><a href=\"/admin\">All routes</a> · <a href=\"{html.escape(href)}\">{label}</a></p>"
+
+
+def _export_href(method: str, path: str) -> str:
+    return "/admin/export?" + urlencode({"method": method, "path": path})
+
+
+def _export_card(href: str, detail: str) -> str:
+    return f"""
+    <div class="card">
+      <h2>Export CSV</h2>
+      <p>{html.escape(detail)}</p>
+      <p><a class="button" href="{html.escape(href)}">Export CSV</a></p>
+    </div>
+    """
 
 
 def _route_post(engine: MockEngine, form: dict[str, str], token: str, *, https: bool) -> MockResponse:
@@ -277,12 +375,17 @@ def _route_post(engine: MockEngine, form: dict[str, str], token: str, *, https: 
     action = form.get("action") or "save"
     if action == "upload":
         return _upload_route(engine, form, token, https=https)
-    if action == "delete":
+    if action == "delete-form":
         original = form.get("original_key") or ""
         if original:
             engine.store.delete(method, path, original)
-        return _redirect(_route_location(method, path, deleted="1"), https=https)
-    error = _save_row(engine, method, path, form)
+        return _redirect(_route_location(method, path, view="forms", deleted="1"), https=https)
+    if action == "save-form":
+        error = _save_form(engine, method, path, form)
+        if error:
+            return _forms_page(engine, {"method": method, "path": path, "view": "forms"}, token, error, draft=form)
+        return _redirect(_route_location(method, path, view="forms", saved="1"), https=https)
+    error = _save_table(engine, method, path, form)
     if error:
         return _route_page(engine, {"method": method, "path": path}, token, error, draft=form)
     return _redirect(_route_location(method, path, saved="1"), https=https)
@@ -303,19 +406,595 @@ def _upload_route(engine: MockEngine, form: dict[str, str], token: str, *, https
     method = (form.get("method") or "").upper()
     path = form.get("path") or ""
     text = form.get("csv") or form.get("csv_text") or ""
+    view = form.get("view") or ""
+    target = {"method": method, "path": path}
+    if view == "forms":
+        target["view"] = "forms"
+    if _is_fixture_csv(text):
+        try:
+            rows = fixtures_from_csv(text)
+        except json.JSONDecodeError:
+            return _route_page(engine, target, token, "The CSV contains invalid JSON.")
+        matched = [row for row in rows if row.method.upper() == method and row.path_template == path]
+        if not matched:
+            return _route_page(engine, target, token, "The CSV has no rows for this route.")
+        for fixture in matched:
+            engine.store.put(fixture)
+        count = len(matched)
+    else:
+        error, count = _apply_table_csv(engine, method, path, text)
+        if error:
+            return _route_page(engine, target, token, error)
+    flags = {"uploaded": str(count)}
+    if view == "forms":
+        flags["view"] = "forms"
+    return _redirect(_route_location(method, path, **flags), https=https)
+
+
+def _is_fixture_csv(text: str) -> bool:
+    header = next(csv.reader(StringIO(text)), [])
+    names = {item.strip() for item in header}
+    return {"method", "path", "body"} <= names
+
+
+def _column_csv_name(column: _Column) -> str:
+    if column.side == "request":
+        return f"request {column.source} {column.name}"
+    if column.source == "whole":
+        return "response"
+    return f"response {column.name}"
+
+
+def _table_csv(columns: list[_Column], fixtures: list[Fixture]) -> str:
+    fieldnames = ["scenario", "status", *[_column_csv_name(column) for column in columns]]
+    buffer = StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=fieldnames, lineterminator="\n")
+    writer.writeheader()
+    for fixture in fixtures:
+        row = {"scenario": fixture.scenario, "status": str(fixture.status)}
+        for column in columns:
+            row[_column_csv_name(column)] = _csv_cell(fixture, column)
+        writer.writerow(row)
+    return buffer.getvalue()
+
+
+def _csv_cell(fixture: Fixture, column: _Column) -> str:
+    if column.kind == "json" or column.source == "whole":
+        if column.source == "whole":
+            value = fixture.body
+        elif isinstance(fixture.body, dict):
+            value = fixture.body.get(column.name)
+        else:
+            value = None
+        if value is None:
+            return ""
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return _cell_value(fixture, column)
+
+
+def _apply_table_csv(engine: MockEngine, method: str, path: str, text: str) -> tuple[str, int]:
+    operation = _find_operation(engine.operations, method, path)
+    if operation is None:
+        return "That route is not in the OpenAPI file.", 0
+    existing = engine.store.list_for_route(method, path)
+    columns = _table_columns(operation, existing)
+    known = {_column_csv_name(column): column for column in columns}
     try:
-        rows = fixtures_from_csv(text)
+        reader = csv.DictReader(StringIO(text))
+        raw_rows = list(reader)
+    except csv.Error:
+        return "The CSV could not be read.", 0
+    fieldnames = [name.strip() for name in (reader.fieldnames or []) if name]
+    if "scenario" not in fieldnames:
+        return "The CSV needs a scenario column, matching the table export for this API.", 0
+    by_scenario: dict[str, Fixture] = {}
+    for fixture in existing:
+        by_scenario.setdefault(fixture.scenario, fixture)
+    pending: list[Fixture] = []
+    try:
+        for raw in raw_rows:
+            record = {(key or "").strip(): value or "" for key, value in raw.items() if key}
+            if not any(value.strip() for value in record.values()):
+                continue
+            scenario = record.get("scenario", "").strip() or "default"
+            status_text = record.get("status", "").strip() or "200"
+            status = int(status_text)
+            if status < 100 or status > 599:
+                return "Status must be an HTTP status code.", 0
+            base = by_scenario.get(scenario)
+            path_params = dict(base.path_params) if base else {}
+            query = dict(base.query) if base else {}
+            request = dict(base.request) if base else {}
+            mapped = [_column_for_header(header, known) for header in record if header not in {"scenario", "status"}]
+            for header, column in zip((name for name in record if name not in {"scenario", "status"}), mapped, strict=True):
+                if column is None or column.side != "request":
+                    continue
+                target = {"path": path_params, "query": query, "request": request}[column.source]
+                text_value = record[header].strip()
+                if text_value:
+                    target[column.name] = text_value
+                else:
+                    target.pop(column.name, None)
+            body = _body_from_csv(base, record, known)
+            pending.append(
+                Fixture(
+                    method=method,
+                    path_template=path,
+                    status=status,
+                    body=body,
+                    query=_tokens(query),
+                    scenario=scenario,
+                    path_params=_tokens(path_params),
+                    request=_tokens(request),
+                )
+            )
     except json.JSONDecodeError:
-        return _route_page(engine, {"method": method, "path": path}, token, "The CSV contains invalid JSON.")
-    matched = [row for row in rows if row.method.upper() == method and row.path_template == path]
-    for fixture in matched:
+        return "A response JSON cell is not valid JSON.", 0
+    except ValueError:
+        return "Check the status and the response numbers.", 0
+    if not pending:
+        return "The CSV has no rows for this route.", 0
+    new_keys = [match_sort_key(row.path_params, row.query, row.request) for row in pending]
+    if len(new_keys) != len(set(new_keys)):
+        return "Two rows use the same request values.", 0
+    kept = set(new_keys)
+    for old in existing:
+        original = match_sort_key(old.path_params, old.query, old.request)
+        if original not in kept:
+            engine.store.delete(method, path, original)
+    for fixture in pending:
         engine.store.put(fixture)
-    if not matched:
-        return _route_page(engine, {"method": method, "path": path}, token, "The CSV has no rows for this route.")
-    return _redirect(_route_location(method, path, uploaded=str(len(matched))), https=https)
+    return "", len(pending)
 
 
-def _save_row(engine: MockEngine, method: str, path: str, form: dict[str, str]) -> str:
+def _column_for_header(header: str, known: dict[str, _Column]) -> _Column | None:
+    if header in known:
+        return known[header]
+    parts = header.split(" ")
+    if len(parts) >= 3 and parts[0] == "request" and parts[1] in {"path", "query", "request"}:
+        return _Column("request", parts[1], " ".join(parts[2:]), "text")
+    if header == "response":
+        return _Column("response", "whole", "body", "json")
+    if len(parts) >= 2 and parts[0] == "response":
+        kind = "json" if header in known and known[header].kind == "json" else "text"
+        return _Column("response", "field", " ".join(parts[1:]), kind)
+    return None
+
+
+def _body_from_csv(base: Fixture | None, record: dict[str, str], known: dict[str, _Column]) -> Any:
+    whole_name = "response"
+    if whole_name in record and (whole_name not in known or known[whole_name].source == "whole"):
+        text = record[whole_name].strip()
+        if not text:
+            return {} if base is None else base.body
+        return json.loads(text)
+    body: dict[str, Any] = dict(base.body) if base is not None and isinstance(base.body, dict) else {}
+    for header, text in record.items():
+        column = _column_for_header(header, known)
+        if column is None or column.side != "response" or column.source == "whole":
+            continue
+        if column.kind == "json":
+            if not text.strip():
+                body.pop(column.name, None)
+            else:
+                body[column.name] = json.loads(text)
+            continue
+        coerced = _coerce_cell(column.kind, text)
+        if coerced is None:
+            body.pop(column.name, None)
+        else:
+            body[column.name] = coerced
+    return body
+
+
+@dataclass(frozen=True)
+class _Column:
+    side: str
+    source: str
+    name: str
+    kind: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.side}__{self.source}__{self.name}"
+
+
+def _table_columns(operation: Operation, fixtures: list[Fixture]) -> list[_Column]:
+    columns: list[_Column] = []
+    seen: set[str] = set()
+    for field in match_fields(operation):
+        source = {"path": "path", "query": "query", "body": "request"}.get(field.location)
+        if source is None:
+            continue
+        column = _Column("request", source, field.name, "text")
+        if column.key not in seen:
+            columns.append(column)
+            seen.add(column.key)
+    for fixture in fixtures:
+        for source, values in (("path", fixture.path_params), ("query", fixture.query), ("request", fixture.request)):
+            for name in values:
+                column = _Column("request", source, str(name), "text")
+                if column.key not in seen:
+                    columns.append(column)
+                    seen.add(column.key)
+    if any(not isinstance(fixture.body, dict) for fixture in fixtures):
+        columns.append(_Column("response", "whole", "body", "json"))
+        return columns
+    values_by_name: dict[str, list[Any]] = {}
+    for fixture in fixtures:
+        if not isinstance(fixture.body, dict):
+            continue
+        for name, value in fixture.body.items():
+            values_by_name.setdefault(str(name), []).append(value)
+    response_columns = [
+        _Column("response", "field", name, _kind_for(values))
+        for name, values in values_by_name.items()
+    ]
+    response_columns.sort(key=lambda column: (column.kind == "json", column.name))
+    if not response_columns:
+        response_columns.append(_Column("response", "whole", "body", "json"))
+    columns.extend(response_columns)
+    return columns
+
+
+def _kind_for(values: list[Any]) -> str:
+    kinds: set[str] = set()
+    for value in values:
+        if value is None:
+            continue
+        if isinstance(value, bool):
+            kinds.add("boolean")
+        elif isinstance(value, int):
+            kinds.add("integer")
+        elif isinstance(value, float):
+            kinds.add("number")
+        elif isinstance(value, (dict, list)):
+            kinds.add("json")
+        else:
+            kinds.add("text")
+    if "json" in kinds:
+        return "json"
+    if kinds <= {"integer"} and kinds:
+        return "integer"
+    if kinds <= {"integer", "number"} and kinds:
+        return "number"
+    if kinds == {"boolean"}:
+        return "boolean"
+    return "text"
+
+
+def _samples_table(
+    method: str,
+    path: str,
+    token: str,
+    columns: list[_Column],
+    fixtures: list[Fixture],
+    draft: dict[str, str] | None,
+) -> str:
+    request_columns = [column for column in columns if column.side == "request"]
+    response_columns = [column for column in columns if column.side == "response"]
+    labels = _column_labels(request_columns)
+    request_heads = "".join(
+        f"<th class=\"req\" scope=\"col\">{html.escape(labels[column.key])}</th>" for column in request_columns
+    ) or "<th class=\"req\" scope=\"col\"></th>"
+    response_heads = "".join(
+        f"<th class=\"res{'' if index else ' res-start'}\" scope=\"col\">{html.escape(_response_label(column))}</th>"
+        for index, column in enumerate(response_columns)
+    ) or "<th class=\"res res-start\" scope=\"col\"></th>"
+    group = (
+        "<tr>"
+        "<th rowspan=\"2\" scope=\"col\">Scenario</th>"
+        "<th rowspan=\"2\" scope=\"col\">Status</th>"
+        f"<th class=\"group req\" colspan=\"{max(len(request_columns), 1)}\" scope=\"colgroup\">Request</th>"
+        f"<th class=\"group res res-start\" colspan=\"{max(len(response_columns), 1)}\" scope=\"colgroup\">Response</th>"
+        "<th rowspan=\"2\" scope=\"col\">Delete</th>"
+        "</tr>"
+        f"<tr>{request_heads}{response_heads}</tr>"
+    )
+    row_count = len(fixtures) + 1
+    if draft and draft.get("row_count", "").isdigit():
+        row_count = int(draft["row_count"])
+    body_rows = []
+    for index in range(row_count):
+        fixture = fixtures[index] if draft is None and index < len(fixtures) else None
+        is_new = fixture is None
+        if draft is not None:
+            is_new = draft.get(f"r{index}__new") == "1"
+        body_rows.append("<tr>" + _sample_cells(index, columns, fixture, draft, is_new=is_new) + "</tr>")
+    return f"""
+    <form method="post" action="/admin/route">
+      <input type="hidden" name="token" value="{html.escape(token)}">
+      <input type="hidden" name="method" value="{html.escape(method)}">
+      <input type="hidden" name="path" value="{html.escape(path)}">
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="row_count" value="{row_count}">
+      <div class="wrap"><table class="grid">
+        <thead>{group}</thead>
+        <tbody>{''.join(body_rows)}</tbody>
+      </table></div>
+      <p><button type="submit">Save</button></p>
+    </form>
+    """
+
+
+def _column_labels(columns: list[_Column]) -> dict[str, str]:
+    counts: dict[str, int] = {}
+    for column in columns:
+        counts[column.name] = counts.get(column.name, 0) + 1
+    labels = {}
+    for column in columns:
+        if counts[column.name] > 1:
+            labels[column.key] = f"{column.source} {column.name}"
+        else:
+            labels[column.key] = column.name
+    return labels
+
+
+def _response_label(column: _Column) -> str:
+    if column.source == "whole":
+        return "JSON"
+    return column.name
+
+
+def _sample_cells(
+    index: int,
+    columns: list[_Column],
+    fixture: Fixture | None,
+    draft: dict[str, str] | None,
+    *,
+    is_new: bool,
+) -> str:
+    scenario = ""
+    status = "200"
+    original = ""
+    if fixture is not None:
+        scenario = fixture.scenario
+        status = str(fixture.status)
+        original = match_sort_key(fixture.path_params, fixture.query, fixture.request)
+    if draft is not None:
+        scenario = draft.get(f"r{index}__scenario", scenario)
+        status = draft.get(f"r{index}__status", status)
+        original = draft.get(f"r{index}__original", original)
+    new_flag = "<input type=\"hidden\" name=\"r%s__new\" value=\"1\">" % index if is_new else ""
+    delete = ""
+    if not is_new:
+        delete = f"<input type=\"checkbox\" name=\"r{index}__delete\" value=\"1\" aria-label=\"Delete {html.escape(scenario or 'row')}\">"
+    cells = [
+        f"<td><input name=\"r{index}__scenario\" type=\"text\" value=\"{html.escape(scenario)}\">{new_flag}</td>",
+        f"<td><input name=\"r{index}__status\" type=\"number\" value=\"{html.escape(status)}\"></td>",
+    ]
+    response_started = False
+    for column in columns:
+        value = _cell_value(fixture, column)
+        if draft is not None:
+            value = draft.get(f"r{index}__{column.key}", value)
+        if column.side == "response" and not response_started:
+            css = "res res-start"
+            response_started = True
+        elif column.side == "response":
+            css = "res"
+        else:
+            css = "req"
+        cells.append(f"<td class=\"{css}\">{_cell_input(index, column, value)}</td>")
+    cells.append(
+        f"<td class=\"tick\">{delete}<input type=\"hidden\" name=\"r{index}__original\" value=\"{html.escape(original)}\"></td>"
+    )
+    return "".join(cells)
+
+
+def _cell_value(fixture: Fixture | None, column: _Column) -> str:
+    if fixture is None:
+        return ""
+    if column.side == "request":
+        values = {"path": fixture.path_params, "query": fixture.query, "request": fixture.request}[column.source]
+        return str(values.get(column.name, ""))
+    if column.source == "whole":
+        if fixture.body is None:
+            return ""
+        return json.dumps(fixture.body, indent=2, sort_keys=True)
+    if not isinstance(fixture.body, dict):
+        return ""
+    if column.name not in fixture.body:
+        return ""
+    value = fixture.body[column.name]
+    if column.kind == "json":
+        return json.dumps(value, indent=2, sort_keys=True)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return "" if value is None else str(value)
+
+
+def _cell_input(index: int, column: _Column, value: str) -> str:
+    name = html.escape(f"r{index}__{column.key}")
+    if column.kind == "json":
+        return f"<textarea name=\"{name}\">{html.escape(value)}</textarea>"
+    return f"<input name=\"{name}\" type=\"text\" value=\"{html.escape(value)}\">"
+
+
+def _save_table(engine: MockEngine, method: str, path: str, form: dict[str, str]) -> str:
+    operation = _find_operation(engine.operations, method, path)
+    if operation is None:
+        return "That route is not in the OpenAPI file."
+    fixtures = engine.store.list_for_route(method, path)
+    by_key = {match_sort_key(row.path_params, row.query, row.request): row for row in fixtures}
+    columns = _table_columns(operation, fixtures)
+    try:
+        row_count = int(form.get("row_count") or "0")
+    except ValueError:
+        return "The table could not be read."
+    pending: list[tuple[Fixture, str]] = []
+    removed: list[str] = []
+    for index in range(row_count):
+        original = form.get(f"r{index}__original") or ""
+        if form.get(f"r{index}__delete") == "1":
+            if original:
+                removed.append(original)
+            continue
+        is_new = form.get(f"r{index}__new") == "1"
+        scenario = (form.get(f"r{index}__scenario") or "").strip()
+        filled = any((form.get(f"r{index}__{column.key}") or "").strip() for column in columns)
+        if is_new and not scenario and not filled:
+            continue
+        if not scenario:
+            scenario = "new" if is_new else "default"
+        try:
+            status = int((form.get(f"r{index}__status") or "200").strip())
+        except ValueError:
+            return "Status must be an HTTP status code."
+        if status < 100 or status > 599:
+            return "Status must be an HTTP status code."
+        path_params: dict[str, str] = {}
+        query: dict[str, str] = {}
+        request: dict[str, str] = {}
+        for column in columns:
+            if column.side != "request":
+                continue
+            text = (form.get(f"r{index}__{column.key}") or "").strip()
+            if not text:
+                continue
+            target = {"path": path_params, "query": query, "request": request}[column.source]
+            target[column.name] = text
+        try:
+            body = _response_from_row(by_key.get(original), columns, form, index)
+        except json.JSONDecodeError:
+            return "A response JSON cell is not valid JSON."
+        except ValueError:
+            return "Check the response numbers and true or false cells."
+        pending.append(
+            (
+                Fixture(
+                    method=method,
+                    path_template=path,
+                    status=status,
+                    body=body,
+                    query=_tokens(query),
+                    scenario=scenario,
+                    path_params=_tokens(path_params),
+                    request=_tokens(request),
+                ),
+                original,
+            )
+        )
+    new_keys = [match_sort_key(row.path_params, row.query, row.request) for row, _original in pending]
+    if len(new_keys) != len(set(new_keys)):
+        return "Two rows use the same request values."
+    kept = set(new_keys)
+    for original in removed:
+        if original not in kept:
+            engine.store.delete(method, path, original)
+    for row, original in pending:
+        if original and original not in kept:
+            engine.store.delete(method, path, original)
+        engine.store.put(row)
+    return ""
+
+
+def _response_from_row(existing: Fixture | None, columns: list[_Column], form: dict[str, str], index: int) -> Any:
+    whole = next((column for column in columns if column.source == "whole"), None)
+    if whole is not None:
+        text = form.get(f"r{index}__{whole.key}")
+        if text is None or not text.strip():
+            return {} if existing is None else existing.body
+        parsed = json.loads(text)
+        return parsed
+    body: dict[str, Any] = dict(existing.body) if existing is not None and isinstance(existing.body, dict) else {}
+    for column in columns:
+        if column.side != "response":
+            continue
+        text = form.get(f"r{index}__{column.key}")
+        if text is None:
+            continue
+        if column.kind == "json":
+            if not text.strip():
+                body.pop(column.name, None)
+            else:
+                body[column.name] = json.loads(text)
+            continue
+        coerced = _coerce_cell(column.kind, text)
+        if coerced is None:
+            body.pop(column.name, None)
+        else:
+            body[column.name] = coerced
+    return body
+
+
+def _coerce_cell(kind: str, text: str) -> Any:
+    stripped = text.strip()
+    if kind == "integer":
+        if not stripped:
+            return None
+        return int(stripped)
+    if kind == "number":
+        if not stripped:
+            return None
+        return float(stripped)
+    if kind == "boolean":
+        if not stripped:
+            return None
+        lowered = stripped.lower()
+        if lowered in {"true", "1", "yes"}:
+            return True
+        if lowered in {"false", "0", "no"}:
+            return False
+        raise ValueError(stripped)
+    return text
+
+
+def _upload_form(action: str, token: str, description: str, extra: dict[str, str] | None = None) -> str:
+    hidden = "".join(
+        f"<input type=\"hidden\" name=\"{html.escape(key)}\" value=\"{html.escape(value)}\">" for key, value in (extra or {}).items()
+    )
+    return f"""
+    <form method="post" action="{html.escape(action)}" enctype="multipart/form-data" class="card">
+      <h2>Upload CSV</h2>
+      <p>{html.escape(description)}</p>
+      <input type="hidden" name="token" value="{html.escape(token)}">
+      {hidden}
+      <label>CSV file <input name="csv" type="file" accept=".csv,text/csv"></label>
+      <p><button type="submit">Upload</button></p>
+    </form>
+    """
+
+
+def _export_csv(engine: MockEngine, query: dict[str, str], token: str) -> MockResponse:
+    method = (query.get("method") or "").upper()
+    path = query.get("path") or ""
+    if method or path:
+        operation = _find_operation(engine.operations, method, path)
+        if operation is None:
+            return _page(404, _layout("Export", "<p>That route is not in the OpenAPI file.</p>", signed_in=True, token=token))
+        fixtures = sorted(engine.store.list_for_route(method, path), key=lambda row: row.scenario)
+        text = _table_csv(_table_columns(operation, fixtures), fixtures)
+        filename = _csv_filename(method, path)
+        headers = {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": f'attachment; filename="{filename}"',
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+        }
+        return MockResponse(status=200, body=text, headers=headers, raw=True)
+    else:
+        fixtures = []
+        for operation in engine.operations:
+            fixtures.extend(engine.store.list_for_route(operation.method, operation.path_template))
+        filename = "fixtures.csv"
+    fixtures = sorted(fixtures, key=lambda row: (row.method, row.path_template, row.scenario))
+    headers = {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": f'attachment; filename="{filename}"',
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+    }
+    return MockResponse(status=200, body=fixtures_to_csv(fixtures), headers=headers, raw=True)
+
+
+def _csv_filename(method: str, path: str) -> str:
+    raw = f"{method}-{path}".strip("-")
+    safe = "".join(char if char.isalnum() or char in "._-" else "-" for char in raw).strip("-")
+    return f"{safe or 'route'}.csv"
+
+
+def _save_form(engine: MockEngine, method: str, path: str, form: dict[str, str]) -> str:
     if _find_operation(engine.operations, method, path) is None:
         return "That route is not in the OpenAPI file."
     try:
@@ -353,9 +1032,7 @@ def _row_form(method: str, path: str, token: str, fields: dict[str, str], error:
     error_html = f"<p class=\"error\" role=\"alert\">{html.escape(error)}</p>" if error else ""
     delete = ""
     if fields.get("original_key"):
-        delete = (
-            "<button class=\"quiet\" type=\"submit\" name=\"action\" value=\"delete\">Delete</button>"
-        )
+        delete = "<button class=\"quiet\" type=\"submit\" name=\"action\" value=\"delete-form\">Delete</button>"
     return f"""
     <form method="post" action="/admin/route" class="card">
       {error_html}
@@ -369,23 +1046,7 @@ def _row_form(method: str, path: str, token: str, fields: dict[str, str], error:
       <label>Query <textarea name="query">{html.escape(fields.get("query") or "{}")}</textarea></label>
       <label>Request JSON <textarea name="request">{html.escape(fields.get("request") or "{}")}</textarea></label>
       <label>Response JSON <textarea name="body">{html.escape(fields.get("body") or "{}")}</textarea></label>
-      <p><button type="submit" name="action" value="save">Save</button> {delete}</p>
-    </form>
-    """
-
-
-def _upload_form(action: str, token: str, description: str, extra: dict[str, str] | None = None) -> str:
-    hidden = "".join(
-        f"<input type=\"hidden\" name=\"{html.escape(key)}\" value=\"{html.escape(value)}\">" for key, value in (extra or {}).items()
-    )
-    return f"""
-    <form method="post" action="{html.escape(action)}" enctype="multipart/form-data" class="card">
-      <h2>Upload CSV</h2>
-      <p>{html.escape(description)}</p>
-      <input type="hidden" name="token" value="{html.escape(token)}">
-      {hidden}
-      <label>CSV file <input name="csv" type="file" accept=".csv,text/csv"></label>
-      <p><button type="submit">Upload</button></p>
+      <p><button type="submit" name="action" value="save-form">Save</button> {delete}</p>
     </form>
     """
 

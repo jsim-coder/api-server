@@ -209,6 +209,26 @@ def _object_tokens(value: Any) -> dict[str, str]:
     return tokens
 
 
+def fixtures_to_csv(fixtures: list[Fixture]) -> str:
+    buffer = StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDS, lineterminator="\n")
+    writer.writeheader()
+    for fixture in fixtures:
+        writer.writerow(
+            {
+                "method": fixture.method,
+                "path": fixture.path_template,
+                "scenario": fixture.scenario,
+                "status": str(fixture.status),
+                "path_params": json_cell(fixture.path_params),
+                "query": json_cell(fixture.query),
+                "request": json_cell(fixture.request),
+                "body": json_cell(fixture.body),
+            }
+        )
+    return buffer.getvalue()
+
+
 def fixtures_from_csv(text: str) -> list[Fixture]:
     reader = csv.DictReader(StringIO(text))
     rows: list[Fixture] = []
