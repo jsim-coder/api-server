@@ -1,3 +1,6 @@
+import base64
+import json
+
 from fastapi.testclient import TestClient
 
 from api_server.app import create_app
@@ -96,3 +99,40 @@ def test_fixtures_from_catalogue_are_immutable_copies() -> None:
     assert len(rows) == 2
     assert rows[0].request == {"titleReference": "12/SP88012", "titleType": "CertificateOfTitle"}
     assert "clientReference" not in rows[0].request
+
+
+def test_lambda_handler_reads_base64_body_and_query(monkeypatch, tmp_path) -> None:
+    from api_server.fixtures import FileStore
+    from api_server.settings import repo_root as api_root
+    import api_server.handler as handler_mod
+
+    path = tmp_path / "store.json"
+    load_catalogue_into_store(FileStore(path))
+    monkeypatch.setenv("API_SERVER_STORE", "file")
+    monkeypatch.setenv("API_SERVER_STORE_PATH", str(path))
+    monkeypatch.setenv("API_SERVER_OPENAPI_DIR", str(api_root() / "openapi"))
+    handler_mod._engine = None
+    payload = json.dumps(
+        {
+            "titleType": "CertificateOfTitle",
+            "titleReference": "12/SP88012",
+            "clientReference": "ORGTEST",
+        }
+    ).encode()
+    result = handler_mod.handler(
+        {
+            "rawPath": "/v3/api/national/titles",
+            "rawQueryString": "state=NSW",
+            "queryStringParameters": None,
+            "isBase64Encoded": True,
+            "body": base64.b64encode(payload).decode("ascii"),
+            "requestContext": {"http": {"method": "POST"}},
+            "headers": {},
+        },
+        None,
+    )
+    handler_mod._engine = None
+    assert result["statusCode"] == 200
+    body = json.loads(result["body"])
+    assert body["status"] == "Complete"
+    assert body["data"]["titleReference"] == "12/SP88012"
