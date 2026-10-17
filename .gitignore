@@ -37,6 +37,9 @@ coverage.xml
 # Local fixture data (templates stay in git)
 fixtures/store.json
 
+# Local InfoTrack staging captures (test data only; not a product fixture)
+openapi/infotrack-data/
+
 # AWS artefacts
 .aws-sam/
 cdk.out/

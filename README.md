@@ -35,13 +35,13 @@ powershell -ExecutionPolicy Bypass -File scripts/load-fixtures.ps1 fixtures/temp
 
 Each operation has 10 sample rows and one fallback row (`scenario` `default`). A call matches a row when every value in `path_params`, `query`, and `request` equals the call. Path values such as `{orderId}`, the query string, and top-level POST JSON fields are compared. The row with the most matching values wins. Any other call returns the fallback row. Use the same CSV for DynamoDB by setting `API_SERVER_STORE=dynamodb` before `load-fixtures`.
 
-National title create/get should use the **immutable catalogue** (the ten Mitigate working titles), not the generated CSV. That returns complete title `data` immediately:
+National title, address, owner, lot/plan, and document routes load from gitignored staging captures in `openapi/infotrack-data/`, not from generated CSV. POST returns the captured `Pending` body (order id, empty `data`). GET returns the captured terminal body (`Complete`, `Error`, or still `Waiting`). Unknown requests are `501`. Set **Title order latency** on `/admin` if GET should stay `Waiting` for extra seconds or polls before that terminal body.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/load-catalogue.ps1
 ```
 
-With `API_SERVER_STORE=dynamodb` the same command writes those rows to the on-demand table. Unknown folios are not invented (`501`). Orders do not mutate the catalogue.
+That writes capture fixtures to the on-demand DynamoDB table and replaces the old dummy title rows. Do not commit the capture files.
 
 ## AWS
 
@@ -57,7 +57,7 @@ After deploy, the printed base URL is the public enterprise-shaped host, for exa
 
 `https://{id}.execute-api.ap-southeast-2.amazonaws.com/v1/my_route?id=x`
 
-Adding or changing a spec requires a **redeploy** (specs are packed into the Lambda zip). Changing dummy CSV rows only needs `load-fixtures` with `API_SERVER_STORE=dynamodb`. Reloading the LTO catalogue uses `load-catalogue.ps1`.
+Adding or changing a spec requires a **redeploy** (specs are packed into the Lambda zip). Changing dummy CSV rows only needs `load-fixtures` with `API_SERVER_STORE=dynamodb`. Reloading staging captures uses `load-catalogue.ps1`.
 
 IAM: see `docs/operations/iam-deploy.md`. `James_Dev` today can create `mitigate-*` roles; this stack uses `mitigate-api-server-test-lambda`. DynamoDB permissions must be added to the deploy user.
 

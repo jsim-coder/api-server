@@ -116,6 +116,8 @@ def handle_admin(
         return _upload_all(engine, form, session, https=https)
     if path_only == "/admin/export" and method.upper() == "GET":
         return _export_csv(engine, query or {}, session)
+    if path_only == "/admin/timing" and method.upper() == "POST":
+        return _save_timing(engine, form, https=https)
     if path_only == "/admin/webhook" and method.upper() == "GET":
         return _webhook_page(engine, query or {}, session)
     if path_only == "/admin/webhook" and method.upper() == "POST":
@@ -167,6 +169,22 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
         note = f"<p class=\"error\" role=\"alert\">{html.escape(error)}</p>"
     elif query.get("uploaded"):
         note = f"<p class=\"note\" role=\"status\">Loaded {html.escape(query.get('uploaded', '0'))} row(s).</p>"
+    elif query.get("timing") == "1":
+        note = "<p class=\"note\" role=\"status\">Title order latency saved.</p>"
+    delay_seconds, min_gets = engine.store.get_title_timing()
+    timing = f"""
+    <h2>Title order latency</h2>
+    <p>InfoTrack accepts a title POST with an order id while <code>data</code> is still empty. Mitigate then polls GET until Complete. Use these controls to copy that wait, not to change the catalogue rows.</p>
+    <form method="post" action="/admin/timing" class="card">
+      <input type="hidden" name="token" value="{html.escape(token)}">
+      <label for="delay_seconds">Seconds after POST before GET may complete</label>
+      <input id="delay_seconds" name="delay_seconds" type="number" min="0" max="3600" value="{delay_seconds}">
+      <label for="min_gets">GET polls that stay Waiting</label>
+      <input id="min_gets" name="min_gets" type="number" min="0" max="90" value="{min_gets}">
+      <p class="note">Zero and zero keep captured responses: POST Pending, GET the captured Complete/Error/Waiting body. Extra seconds or GET polls insert Waiting before that terminal GET.</p>
+      <p><button type="submit">Save timing</button></p>
+    </form>
+    """
     upload = _upload_form("/admin/upload", token, "Upload a CSV in the same shape as the fixture template. Every row in the file is saved.")
     export = _export_card("/admin/export", "Download every stored row in the fixture file. To edit one API as a table, open that route and export there.")
     body = f"""
@@ -176,6 +194,7 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
     <h2>APIs of interest</h2>
     {interest_table}
     <hr class="split">
+    {timing}
     <p><a class="button" href="/admin/webhook">Webhook</a></p>
     <hr class="split">
     <h2>All APIs</h2>
@@ -239,6 +258,21 @@ WEBHOOK_EXAMPLES: dict[str, dict[str, Any]] = {
         "titleOrders": [],
     },
 }
+
+
+def _save_timing(engine: MockEngine, form: dict[str, str], *, https: bool) -> MockResponse:
+    delay_seconds = _clamp_int(form.get("delay_seconds"), 0, 3600)
+    min_gets = _clamp_int(form.get("min_gets"), 0, 90)
+    engine.store.save_title_timing(delay_seconds, min_gets)
+    return _redirect("/admin?timing=1", https=https)
+
+
+def _clamp_int(raw: str | None, minimum: int, maximum: int) -> int:
+    try:
+        value = int(str(raw or "").strip() or "0")
+    except ValueError:
+        return minimum
+    return max(minimum, min(maximum, value))
 
 
 def _webhook_page(

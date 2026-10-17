@@ -4,13 +4,27 @@ import json
 from pathlib import Path
 from typing import Any
 
+from api_server.captures import capture_files, captures_dir as default_captures_dir, fixtures_from_captures
 from api_server.fixtures import Fixture, FixtureStore, match_sort_key
 from api_server.settings import repo_root
 
 POST_TITLES = "POST /v3/api/national/titles"
 GET_TITLE = "GET /v3/api/national/titles/{orderId}"
 POST_ALERT = "POST /v3/api/national/titles/titlealert"
-CATALOGUE_ROUTES = (POST_TITLES, GET_TITLE, POST_ALERT)
+CATALOGUE_ROUTES = (
+    POST_TITLES,
+    GET_TITLE,
+    POST_ALERT,
+    "GET /v3/api/national/titles/titlealert/{orderId}",
+    "POST /v3/api/national/titles/address",
+    "GET /v3/api/national/titles/address/{orderId}",
+    "POST /v3/api/national/titles/ownername",
+    "GET /v3/api/national/titles/ownername/{orderId}",
+    "POST /v3/api/national/titles/lotplan",
+    "GET /v3/api/national/titles/lotplan/{orderId}",
+    "POST /v3/api/national/documents",
+    "GET /v3/api/national/documents/{orderId}",
+)
 
 
 def catalogue_path(root: Path | None = None) -> Path:
@@ -103,10 +117,20 @@ def _clear_route(store: FixtureStore, method: str, path_template: str) -> None:
         store.delete(method, path_template, match_sort_key(row.path_params, row.query, row.request))
 
 
-def load_catalogue_into_store(store: FixtureStore, path: Path | None = None) -> int:
-    """Replace national title fixtures with the immutable catalogue. Does not invent unknown titles."""
-    payload = load_catalogue_document(path)
-    fixtures = fixtures_from_catalogue(payload)
+def load_catalogue_into_store(
+    store: FixtureStore,
+    path: Path | None = None,
+    *,
+    captures_dir: Path | None = None,
+) -> int:
+    """Replace LTO fixtures with staging captures when present. Does not invent unknown titles."""
+    if path is not None:
+        fixtures = fixtures_from_catalogue(load_catalogue_document(path))
+    else:
+        folder = captures_dir if captures_dir is not None else default_captures_dir()
+        if not capture_files(folder):
+            raise ValueError(f"No InfoTrack capture JSON found in {folder}.")
+        fixtures = fixtures_from_captures(folder)
     for key in CATALOGUE_ROUTES:
         method, _, template = key.partition(" ")
         _clear_route(store, method, template)

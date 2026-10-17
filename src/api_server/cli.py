@@ -3,7 +3,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from api_server.catalogue import catalogue_path, load_catalogue_into_store
+from api_server.catalogue import load_catalogue_into_store
+from api_server.captures import captures_dir
 from api_server.csv_templates import load_csv_into_store, write_generated_files
 from api_server.fixtures import build_store
 from api_server.settings import load_settings, repo_root
@@ -40,12 +41,12 @@ def load_fixtures_main(argv: list[str] | None = None) -> None:
 
 
 def load_catalogue_main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Load the immutable LTO title catalogue into the fixture store.")
+    parser = argparse.ArgumentParser(description="Load staging capture fixtures into the fixture store.")
     parser.add_argument(
         "json",
         nargs="?",
         default="",
-        help="Optional path to lto-samples.json (defaults to fixtures/catalogue/lto-samples.json)",
+        help="Optional catalogue JSON. Default is gitignored openapi/infotrack-data captures.",
     )
     args = parser.parse_args(argv)
     settings = load_settings()
@@ -55,6 +56,11 @@ def load_catalogue_main(argv: list[str] | None = None) -> None:
         table_name=settings.table_name,
         region=settings.aws_region,
     )
-    path = Path(args.json) if args.json else catalogue_path()
-    count = load_catalogue_into_store(store, path)
-    print(f"Loaded {count} immutable catalogue fixture(s) from {path}.")
+    if args.json:
+        path = Path(args.json)
+        count = load_catalogue_into_store(store, path)
+        print(f"Loaded {count} catalogue fixture(s) from {path}.")
+        return
+    folder = captures_dir()
+    count = load_catalogue_into_store(store)
+    print(f"Loaded {count} capture fixture(s) from {folder} into {settings.store}.")

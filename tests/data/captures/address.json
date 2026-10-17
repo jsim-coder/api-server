@@ -1,0 +1,36 @@
+{
+  "provenance": "test",
+  "case": {
+    "id": "nsw-address-1",
+    "state": "nsw",
+    "path": "/v3/api/national/titles/address"
+  },
+  "exchanges": [
+    {
+      "method": "POST",
+      "path": "/v3/api/national/titles/address",
+      "query": { "state": "nsw" },
+      "request_body": {
+        "streetName": "Good",
+        "streetType": "Street",
+        "suburb": "Westmead",
+        "postCode": "2145",
+        "clientReference": "nsw-address-1"
+      },
+      "http_status": 200,
+      "response_body": { "orderId": 2448954, "status": "Pending", "data": null }
+    },
+    {
+      "method": "GET",
+      "path": "/v3/api/national/titles/address/2448954",
+      "query": {},
+      "request_body": null,
+      "http_status": 200,
+      "response_body": {
+        "orderId": 2448954,
+        "status": "Complete",
+        "data": { "matchFound": true, "streetAddresses": ["49 Good Street"] }
+      }
+    }
+  ]
+}

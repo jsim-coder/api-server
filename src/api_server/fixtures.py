@@ -130,6 +130,15 @@ class FixtureStore:
     def save_webhook(self, url: str, payload: str) -> None:
         raise NotImplementedError
 
+    def get_title_timing(self) -> tuple[int, int]:
+        return 0, 0
+
+    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
+        raise NotImplementedError
+
+    def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
+        return now, 1 if increment_get else 0
+
 
 class MemoryStore(FixtureStore):
     def __init__(self) -> None:
@@ -137,6 +146,9 @@ class MemoryStore(FixtureStore):
         self._interests: list[str] = []
         self._webhook_url = ""
         self._webhook_payload = ""
+        self._delay_seconds = 0
+        self._min_gets = 0
+        self._title_clocks: dict[str, dict[str, float | int]] = {}
 
     def list_interests(self) -> list[str]:
         return list(self._interests)
@@ -150,6 +162,23 @@ class MemoryStore(FixtureStore):
     def save_webhook(self, url: str, payload: str) -> None:
         self._webhook_url = url
         self._webhook_payload = payload
+
+    def get_title_timing(self) -> tuple[int, int]:
+        return self._delay_seconds, self._min_gets
+
+    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
+        self._delay_seconds = max(0, int(delay_seconds))
+        self._min_gets = max(0, int(min_gets))
+
+    def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
+        key = str(order_id).strip()
+        clock = self._title_clocks.get(key)
+        if clock is None:
+            clock = {"started_at": now, "get_count": 0}
+        if increment_get:
+            clock["get_count"] = int(clock.get("get_count") or 0) + 1
+        self._title_clocks[key] = clock
+        return float(clock["started_at"]), int(clock["get_count"])
 
     def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
         return list(self._rows.get(route_key(method, path_template), []))
@@ -207,6 +236,21 @@ class FileStore(MemoryStore):
             if isinstance(hook, dict):
                 self._webhook_url = str(hook.get("url") or "")
                 self._webhook_payload = str(hook.get("payload") or "")
+            timing = portal.get("title_timing")
+            if isinstance(timing, dict):
+                self._delay_seconds = _as_int(timing.get("delay_seconds"), 0)
+                self._min_gets = _as_int(timing.get("min_gets"), 0)
+            clocks = portal.get("title_clocks")
+            if isinstance(clocks, dict):
+                loaded: dict[str, dict[str, float | int]] = {}
+                for order_id, clock in clocks.items():
+                    if not isinstance(clock, dict):
+                        continue
+                    loaded[str(order_id)] = {
+                        "started_at": float(clock.get("started_at") or 0),
+                        "get_count": _as_int(clock.get("get_count"), 0),
+                    }
+                self._title_clocks = loaded
         for key, rows in payload.items():
             if key.startswith("__") or not isinstance(rows, list):
                 continue
@@ -241,6 +285,15 @@ class FileStore(MemoryStore):
         super().save_webhook(url, payload)
         self._write()
 
+    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
+        super().save_title_timing(delay_seconds, min_gets)
+        self._write()
+
+    def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
+        result = super().touch_title_order(order_id, now=now, increment_get=increment_get)
+        self._write()
+        return result
+
     def _write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         dumped: dict[str, Any] = {}
@@ -259,6 +312,8 @@ class FileStore(MemoryStore):
         dumped["__portal__"] = {
             "interests": self._interests,
             "webhook": {"url": self._webhook_url, "payload": self._webhook_payload},
+            "title_timing": {"delay_seconds": self._delay_seconds, "min_gets": self._min_gets},
+            "title_clocks": self._title_clocks,
         }
         self.path.write_text(json.dumps(dumped, indent=2), encoding="utf-8")
 
@@ -350,6 +405,44 @@ class DynamoDbStore(FixtureStore):
 
     def save_webhook(self, url: str, payload: str) -> None:
         self.table.put_item(Item={"pk": "ADMIN#portal", "sk": "webhook", "url": url, "payload": payload})
+
+    def get_title_timing(self) -> tuple[int, int]:
+        item = self.table.get_item(Key={"pk": "ADMIN#portal", "sk": "title_timing"}).get("Item") or {}
+        return _as_int(item.get("delay_seconds"), 0), _as_int(item.get("min_gets"), 0)
+
+    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
+        self.table.put_item(
+            Item={
+                "pk": "ADMIN#portal",
+                "sk": "title_timing",
+                "delay_seconds": max(0, int(delay_seconds)),
+                "min_gets": max(0, int(min_gets)),
+            }
+        )
+
+    def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
+        key = str(order_id).strip()
+        item = self.table.get_item(Key={"pk": "TITLE#clock", "sk": key}).get("Item") or {}
+        started_at = float(item.get("started_at") or now)
+        get_count = _as_int(item.get("get_count"), 0)
+        if increment_get:
+            get_count += 1
+        self.table.put_item(
+            Item={
+                "pk": "TITLE#clock",
+                "sk": key,
+                "started_at": str(started_at),
+                "get_count": get_count,
+            }
+        )
+        return started_at, get_count
+
+
+def _as_int(value: Any, default: int = 0) -> int:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
 
 
 def build_store(*, kind: str, path: Path, table_name: str, region: str) -> FixtureStore:

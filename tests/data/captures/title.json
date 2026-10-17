@@ -1,0 +1,58 @@
+{
+  "provenance": "test",
+  "case": {
+    "id": "nsw-title-01",
+    "state": "nsw",
+    "path": "/v3/api/national/titles",
+    "body": { "titleReference": "3/SP3434" },
+    "expectation": "complete"
+  },
+  "exchanges": [
+    {
+      "method": "POST",
+      "path": "/v3/api/national/titles",
+      "query": { "state": "nsw" },
+      "request_body": { "titleReference": "3/SP3434", "clientReference": "nsw-title-01" },
+      "http_status": 200,
+      "response_body": {
+        "data": null,
+        "orderId": 2448718,
+        "status": "Pending",
+        "statusMessage": "Pending",
+        "clientReference": "nsw-title-01"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v3/api/national/titles/2448718",
+      "query": {},
+      "request_body": null,
+      "http_status": 200,
+      "response_body": {
+        "data": null,
+        "orderId": 2448718,
+        "status": "Waiting",
+        "statusMessage": "Waiting"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v3/api/national/titles/2448718",
+      "query": {},
+      "request_body": null,
+      "http_status": 200,
+      "response_body": {
+        "orderId": 2448718,
+        "status": "Complete",
+        "orderStatus": "Complete",
+        "statusMessage": "Complete",
+        "data": {
+          "state": "NSW",
+          "titleReference": "3/SP3434",
+          "address": "Bexley NSW",
+          "landDescription": "LOT 3 IN STRATA PLAN 3434"
+        }
+      }
+    }
+  ]
+}
