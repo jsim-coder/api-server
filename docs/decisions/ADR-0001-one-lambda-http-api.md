@@ -18,5 +18,5 @@ api-server must look like an enterprise REST API (`/v1/my_route?id=x`) at low co
 ## Consequences
 
 - Specs are packed into the Lambda zip; adding a spec requires redeploy.
-- Dummy data can be updated with the CSV loader without a code deploy.
+- Dummy data can be updated with the CSV loader without a code deploy. National title Test data is the immutable catalogue (see ADR-0002).
 - `James_Dev` needs DynamoDB deploy permissions in addition to the Mitigate IAM policy.

@@ -23,6 +23,7 @@ dev = [
 [project.scripts]
 api-server-generate-template = "api_server.cli:generate_template_main"
 api-server-load-fixtures = "api_server.cli:load_fixtures_main"
+api-server-load-catalogue = "api_server.cli:load_catalogue_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

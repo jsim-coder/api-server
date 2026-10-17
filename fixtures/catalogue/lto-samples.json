@@ -1,0 +1,2728 @@
+{
+  "titles": [
+    {
+      "id": "sample-01",
+      "state": "NSW",
+      "folio_reference": "12/SP88012",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE01",
+      "alert_period_months": 0,
+      "alert_set_at": null,
+      "last_search_at": "2026-09-28T02:00:00+00:00",
+      "order_id": 124719201,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "NSW",
+          "folio": "12/SP88012",
+          "volume": "",
+          "titleReference": "12/SP88012",
+          "editionNo": "4",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "12/88 Harbour Street, Sydney NSW 2000",
+          "landDescription": "LOT 12 IN STRATA PLAN 88012 AT SYDNEY LOCAL GOVERNMENT AREA SYDNEY",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "company",
+                "ownerDetails": "Harbour View Holdings Pty Ltd",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Mortgage AM123456 to National Australia Bank Limited",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [
+                {
+                  "serialNo": "1",
+                  "dealingNo": "AM123456",
+                  "date": "12/03/2024",
+                  "description": "MORTGAGE TO NATIONAL AUSTRALIA BANK LIMITED"
+                }
+              ],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719201,
+        "dateOrdered": "2026-09-28T11:59:00",
+        "dateCompleted": "2026-09-28T12:00:10",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "Complete",
+        "clientReference": "MITIGATE01"
+      }
+    },
+    {
+      "id": "sample-02",
+      "state": "NSW",
+      "folio_reference": "45/DP128901",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE02",
+      "alert_period_months": 3,
+      "alert_set_at": "2026-09-20T01:00:00+00:00",
+      "last_search_at": "2026-10-08T01:00:00+00:00",
+      "order_id": 124719202,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "NSW",
+          "folio": "45/DP128901",
+          "volume": "",
+          "titleReference": "45/DP128901",
+          "editionNo": "7",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "45 Macquarie Street, Parramatta NSW 2150",
+          "landDescription": "LOT 45 IN DEPOSITED PLAN 128901 AT PARRAMATTA LOCAL GOVERNMENT AREA CITY OF PARRAMATTA",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "individual",
+                "ownerDetails": "CHEN WEI",
+                "ownerShare": "1/2"
+              },
+              {
+                "ownerType": "individual",
+                "ownerDetails": "CHEN MEI LING",
+                "ownerShare": "1/2"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Nil",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719202,
+        "dateOrdered": "2026-10-08T10:00:00",
+        "dateCompleted": "2026-10-08T10:00:12",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE02"
+      }
+    },
+    {
+      "id": "sample-03",
+      "state": "VIC",
+      "folio_reference": "12345/678",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE03",
+      "alert_period_months": 6,
+      "alert_set_at": "2026-10-09T01:00:00+00:00",
+      "last_search_at": "2026-09-01T01:00:00+00:00",
+      "order_id": 124719203,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "VIC",
+          "folio": "12345/678",
+          "volume": "12345",
+          "titleReference": "12345/678",
+          "editionNo": "",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "22 Collins Street, Melbourne VIC 3000",
+          "landDescription": "VOLUME 12345 FOLIO 678 BEING LOT 22 ON PLAN OF SUBDIVISION 345678Q",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "company",
+                "ownerDetails": "Yarra Capital Pty Ltd",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Caveat AV998877",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [
+                {
+                  "serialNo": "1",
+                  "dealingNo": "AV998877",
+                  "description": "CAVEAT BY SECURED LENDER PTY LTD"
+                }
+              ],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719203,
+        "dateOrdered": "2026-09-01T09:30:00",
+        "dateCompleted": "2026-09-01T09:30:20",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE03"
+      }
+    },
+    {
+      "id": "sample-04",
+      "state": "QLD",
+      "folio_reference": "8/SP199088",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE04",
+      "alert_period_months": 12,
+      "alert_set_at": "2026-08-01T01:00:00+00:00",
+      "last_search_at": "2026-10-01T01:00:00+00:00",
+      "order_id": 124719204,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "QLD",
+          "folio": "8/SP199088",
+          "volume": "",
+          "titleReference": "8/SP199088",
+          "editionNo": "",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "8/199 Grey Street, South Brisbane QLD 4101",
+          "landDescription": "LOT 8 ON SP199088 COUNTY OF STANLEY PARISH OF SOUTH BRISBANE",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "individual",
+                "ownerDetails": "PATEL ANIKA",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Mortgage 722334455",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719204,
+        "dateOrdered": "2026-10-01T08:15:00",
+        "dateCompleted": "2026-10-01T08:15:18",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE04"
+      }
+    },
+    {
+      "id": "sample-05",
+      "state": "WA",
+      "folio_reference": "2796/462",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE05",
+      "alert_period_months": 0,
+      "alert_set_at": null,
+      "last_search_at": "2026-07-15T01:00:00+00:00",
+      "order_id": 124719205,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "WA",
+          "folio": "2796/462",
+          "volume": "2796",
+          "titleReference": "2796/462",
+          "editionNo": "",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "14 St Georges Terrace, Perth WA 6000",
+          "landDescription": "LOT 462 ON DEPOSITED PLAN 2796",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "company",
+                "ownerDetails": "Swan River Investments Pty Ltd",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Nil",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719205,
+        "dateOrdered": "2026-07-15T14:00:00",
+        "dateCompleted": "2026-07-15T14:00:22",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE05"
+      }
+    },
+    {
+      "id": "sample-06",
+      "state": "SA",
+      "folio_reference": "5123/44",
+      "title_type": "CrownLease",
+      "client_reference": "MITIGATE06",
+      "alert_period_months": 3,
+      "alert_set_at": "2026-10-10T01:00:00+00:00",
+      "last_search_at": null,
+      "order_id": 124719206,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "SA",
+          "folio": "5123/44",
+          "volume": "",
+          "titleReference": "5123/44",
+          "editionNo": "",
+          "titleType": "CrownLease",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "90 North Terrace, Adelaide SA 5000",
+          "landDescription": "CROWN LEASE VOLUME 5123 FOLIO 44 HUNDRED OF ADELAIDE",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "company",
+                "ownerDetails": "Torrens Pastoral Co Pty Ltd",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Nil",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719206,
+        "dateOrdered": "2026-06-01T10:00:00",
+        "dateCompleted": "2026-06-01T10:00:09",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE06"
+      }
+    },
+    {
+      "id": "sample-07",
+      "state": "TAS",
+      "folio_reference": "167890/12",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE07",
+      "alert_period_months": 6,
+      "alert_set_at": "2026-09-01T01:00:00+00:00",
+      "last_search_at": "2026-10-05T01:00:00+00:00",
+      "order_id": 124719207,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "TAS",
+          "folio": "167890/12",
+          "volume": "167890",
+          "titleReference": "167890/12",
+          "editionNo": "",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "3 Salamanca Place, Hobart TAS 7000",
+          "landDescription": "VOLUME 167890 FOLIO 12 CITY OF HOBART",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "individual",
+                "ownerDetails": "WILLIAMS THOMAS JAMES",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Mortgage M-7788",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719207,
+        "dateOrdered": "2026-10-05T11:20:00",
+        "dateCompleted": "2026-10-05T11:20:14",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE07"
+      }
+    },
+    {
+      "id": "sample-08",
+      "state": "ACT",
+      "folio_reference": "1/1184",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE08",
+      "alert_period_months": 12,
+      "alert_set_at": "2026-10-08T01:00:00+00:00",
+      "last_search_at": "2026-09-12T01:00:00+00:00",
+      "order_id": 124719208,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "ACT",
+          "folio": "1/1184",
+          "volume": "",
+          "titleReference": "1/1184",
+          "editionNo": "",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "1 London Circuit, Canberra ACT 2601",
+          "landDescription": "BLOCK 1 SECTION 1184 DIVISION OF CITY",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "company",
+                "ownerDetails": "Capital Ridge Pty Ltd",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Nil",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719208,
+        "dateOrdered": "2026-09-12T13:00:00",
+        "dateCompleted": "2026-09-12T13:00:16",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE08"
+      }
+    },
+    {
+      "id": "sample-09",
+      "state": "NT",
+      "folio_reference": "104/456",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE09",
+      "alert_period_months": 0,
+      "alert_set_at": null,
+      "last_search_at": "2026-08-20T01:00:00+00:00",
+      "order_id": 124719209,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "NT",
+          "folio": "104/456",
+          "volume": "",
+          "titleReference": "104/456",
+          "editionNo": "",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "18 Smith Street, Darwin NT 0800",
+          "landDescription": "LOT 104 TOWN OF DARWIN",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "individual",
+                "ownerDetails": "NGUYEN LINH",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Nil",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719209,
+        "dateOrdered": "2026-08-20T07:45:00",
+        "dateCompleted": "2026-08-20T07:45:11",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE09"
+      }
+    },
+    {
+      "id": "sample-10",
+      "state": "NSW",
+      "folio_reference": "3/SP3434",
+      "title_type": "CertificateOfTitle",
+      "client_reference": "MITIGATE10",
+      "alert_period_months": 3,
+      "alert_set_at": "2026-09-15T01:00:00+00:00",
+      "last_search_at": "2026-10-07T01:00:00+00:00",
+      "order_id": 124719210,
+      "search": {
+        "titleAlertOrderId": "",
+        "relatedTitles": "",
+        "fileUrl": "",
+        "totalFee": null,
+        "data": {
+          "state": "NSW",
+          "folio": "3/SP3434",
+          "volume": "",
+          "titleReference": "3/SP3434",
+          "editionNo": "2",
+          "titleType": "",
+          "searchDateTime": "",
+          "issueDate": "",
+          "requestNo": "",
+          "previousTitle": "",
+          "address": "3/34 Kent Street, Millers Point NSW 2000",
+          "landDescription": "LOT 3 IN STRATA PLAN 3434 AT MILLERS POINT LOCAL GOVERNMENT AREA SYDNEY",
+          "landDescriptionDetails": {
+            "plans": [
+              {
+                "planType": "",
+                "plan": "",
+                "parcelType": "",
+                "parcel": "",
+                "lot": "",
+                "block": "",
+                "section": ""
+              }
+            ],
+            "volumeType": "",
+            "district": "",
+            "unit": "",
+            "location": "",
+            "parentTitles": []
+          },
+          "registeredOwners": {
+            "ownerInfo": [
+              {
+                "ownerType": "company",
+                "ownerDetails": "Observatory Park Nominees Pty Ltd",
+                "ownerShare": "1/1"
+              }
+            ],
+            "ownerInfoAdditional": ""
+          },
+          "reservations": [],
+          "provisions": [],
+          "dealings": {
+            "dealingInfo": "Lease AL556677",
+            "registeredDealings": {
+              "crownGrant": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ],
+              "easements": [],
+              "leases": [],
+              "subleases": [],
+              "underleases": [],
+              "productions": [],
+              "mortgages": [],
+              "caveats": [],
+              "covenants": [],
+              "vestings": [],
+              "transfers": [],
+              "interests": [],
+              "restrictions": [],
+              "otherEncumbrances": [
+                {
+                  "serialNo": "",
+                  "dealingNo": "",
+                  "date": "",
+                  "description": "",
+                  "associatedDealings": []
+                }
+              ]
+            }
+          },
+          "otherEasements": [],
+          "conditionsAndCovenants": [],
+          "scheduleOfUnitEntitlement": [],
+          "notations": {
+            "notationsInfo": "",
+            "dealingsAffectingTitle": [],
+            "priorityNotices": [],
+            "notationsOnPlan": [],
+            "registrarGeneralsNotes": []
+          },
+          "unregisteredDealings": [],
+          "administrativeAdvices": [],
+          "additionalInformation": [],
+          "otherInformation": [],
+          "warnings": []
+        },
+        "orderId": 124719210,
+        "dateOrdered": "2026-10-07T16:10:00",
+        "dateCompleted": "2026-10-07T16:10:08",
+        "status": "Complete",
+        "displayStatus": "",
+        "statusMessage": "",
+        "clientReference": "MITIGATE10"
+      }
+    }
+  ],
+  "api_server": {
+    "POST /v3/api/national/titles": [
+      {
+        "scenario": "sample-01",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "NSW"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "12/SP88012",
+          "clientReference": "MITIGATE01"
+        },
+        "body": {
+          "clientReference": "MITIGATE01",
+          "orderId": 124719201,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-01"
+        }
+      },
+      {
+        "scenario": "sample-02",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "NSW"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "45/DP128901",
+          "clientReference": "MITIGATE02"
+        },
+        "body": {
+          "clientReference": "MITIGATE02",
+          "orderId": 124719202,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-02"
+        }
+      },
+      {
+        "scenario": "sample-03",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "VIC"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "12345/678",
+          "clientReference": "MITIGATE03"
+        },
+        "body": {
+          "clientReference": "MITIGATE03",
+          "orderId": 124719203,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-03"
+        }
+      },
+      {
+        "scenario": "sample-04",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "QLD"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "8/SP199088",
+          "clientReference": "MITIGATE04"
+        },
+        "body": {
+          "clientReference": "MITIGATE04",
+          "orderId": 124719204,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-04"
+        }
+      },
+      {
+        "scenario": "sample-05",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "WA"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "2796/462",
+          "clientReference": "MITIGATE05"
+        },
+        "body": {
+          "clientReference": "MITIGATE05",
+          "orderId": 124719205,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-05"
+        }
+      },
+      {
+        "scenario": "sample-06",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "SA"
+        },
+        "request": {
+          "titleType": "CrownLease",
+          "titleReference": "5123/44",
+          "clientReference": "MITIGATE06"
+        },
+        "body": {
+          "clientReference": "MITIGATE06",
+          "orderId": 124719206,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-06"
+        }
+      },
+      {
+        "scenario": "sample-07",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "TAS"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "167890/12",
+          "clientReference": "MITIGATE07"
+        },
+        "body": {
+          "clientReference": "MITIGATE07",
+          "orderId": 124719207,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-07"
+        }
+      },
+      {
+        "scenario": "sample-08",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "ACT"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "1/1184",
+          "clientReference": "MITIGATE08"
+        },
+        "body": {
+          "clientReference": "MITIGATE08",
+          "orderId": 124719208,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-08"
+        }
+      },
+      {
+        "scenario": "sample-09",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "NT"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "104/456",
+          "clientReference": "MITIGATE09"
+        },
+        "body": {
+          "clientReference": "MITIGATE09",
+          "orderId": 124719209,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-09"
+        }
+      },
+      {
+        "scenario": "sample-10",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "NSW"
+        },
+        "request": {
+          "titleType": "CertificateOfTitle",
+          "titleReference": "3/SP3434",
+          "clientReference": "MITIGATE10"
+        },
+        "body": {
+          "clientReference": "MITIGATE10",
+          "orderId": 124719210,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-10"
+        }
+      }
+    ],
+    "GET /v3/api/national/titles/{orderId}": [
+      {
+        "scenario": "sample-01",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719201"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "NSW",
+            "folio": "12/SP88012",
+            "volume": "",
+            "titleReference": "12/SP88012",
+            "editionNo": "4",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "12/88 Harbour Street, Sydney NSW 2000",
+            "landDescription": "LOT 12 IN STRATA PLAN 88012 AT SYDNEY LOCAL GOVERNMENT AREA SYDNEY",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "company",
+                  "ownerDetails": "Harbour View Holdings Pty Ltd",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Mortgage AM123456 to National Australia Bank Limited",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [
+                  {
+                    "serialNo": "1",
+                    "dealingNo": "AM123456",
+                    "date": "12/03/2024",
+                    "description": "MORTGAGE TO NATIONAL AUSTRALIA BANK LIMITED"
+                  }
+                ],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719201,
+          "dateOrdered": "2026-09-28T11:59:00",
+          "dateCompleted": "2026-09-28T12:00:10",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "Complete",
+          "clientReference": "MITIGATE01"
+        }
+      },
+      {
+        "scenario": "sample-02",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719202"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "NSW",
+            "folio": "45/DP128901",
+            "volume": "",
+            "titleReference": "45/DP128901",
+            "editionNo": "7",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "45 Macquarie Street, Parramatta NSW 2150",
+            "landDescription": "LOT 45 IN DEPOSITED PLAN 128901 AT PARRAMATTA LOCAL GOVERNMENT AREA CITY OF PARRAMATTA",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "individual",
+                  "ownerDetails": "CHEN WEI",
+                  "ownerShare": "1/2"
+                },
+                {
+                  "ownerType": "individual",
+                  "ownerDetails": "CHEN MEI LING",
+                  "ownerShare": "1/2"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Nil",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719202,
+          "dateOrdered": "2026-10-08T10:00:00",
+          "dateCompleted": "2026-10-08T10:00:12",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE02"
+        }
+      },
+      {
+        "scenario": "sample-03",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719203"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "VIC",
+            "folio": "12345/678",
+            "volume": "12345",
+            "titleReference": "12345/678",
+            "editionNo": "",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "22 Collins Street, Melbourne VIC 3000",
+            "landDescription": "VOLUME 12345 FOLIO 678 BEING LOT 22 ON PLAN OF SUBDIVISION 345678Q",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "company",
+                  "ownerDetails": "Yarra Capital Pty Ltd",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Caveat AV998877",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [
+                  {
+                    "serialNo": "1",
+                    "dealingNo": "AV998877",
+                    "description": "CAVEAT BY SECURED LENDER PTY LTD"
+                  }
+                ],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719203,
+          "dateOrdered": "2026-09-01T09:30:00",
+          "dateCompleted": "2026-09-01T09:30:20",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE03"
+        }
+      },
+      {
+        "scenario": "sample-04",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719204"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "QLD",
+            "folio": "8/SP199088",
+            "volume": "",
+            "titleReference": "8/SP199088",
+            "editionNo": "",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "8/199 Grey Street, South Brisbane QLD 4101",
+            "landDescription": "LOT 8 ON SP199088 COUNTY OF STANLEY PARISH OF SOUTH BRISBANE",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "individual",
+                  "ownerDetails": "PATEL ANIKA",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Mortgage 722334455",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719204,
+          "dateOrdered": "2026-10-01T08:15:00",
+          "dateCompleted": "2026-10-01T08:15:18",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE04"
+        }
+      },
+      {
+        "scenario": "sample-05",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719205"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "WA",
+            "folio": "2796/462",
+            "volume": "2796",
+            "titleReference": "2796/462",
+            "editionNo": "",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "14 St Georges Terrace, Perth WA 6000",
+            "landDescription": "LOT 462 ON DEPOSITED PLAN 2796",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "company",
+                  "ownerDetails": "Swan River Investments Pty Ltd",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Nil",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719205,
+          "dateOrdered": "2026-07-15T14:00:00",
+          "dateCompleted": "2026-07-15T14:00:22",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE05"
+        }
+      },
+      {
+        "scenario": "sample-06",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719206"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "SA",
+            "folio": "5123/44",
+            "volume": "",
+            "titleReference": "5123/44",
+            "editionNo": "",
+            "titleType": "CrownLease",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "90 North Terrace, Adelaide SA 5000",
+            "landDescription": "CROWN LEASE VOLUME 5123 FOLIO 44 HUNDRED OF ADELAIDE",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "company",
+                  "ownerDetails": "Torrens Pastoral Co Pty Ltd",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Nil",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719206,
+          "dateOrdered": "2026-06-01T10:00:00",
+          "dateCompleted": "2026-06-01T10:00:09",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE06"
+        }
+      },
+      {
+        "scenario": "sample-07",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719207"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "TAS",
+            "folio": "167890/12",
+            "volume": "167890",
+            "titleReference": "167890/12",
+            "editionNo": "",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "3 Salamanca Place, Hobart TAS 7000",
+            "landDescription": "VOLUME 167890 FOLIO 12 CITY OF HOBART",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "individual",
+                  "ownerDetails": "WILLIAMS THOMAS JAMES",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Mortgage M-7788",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719207,
+          "dateOrdered": "2026-10-05T11:20:00",
+          "dateCompleted": "2026-10-05T11:20:14",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE07"
+        }
+      },
+      {
+        "scenario": "sample-08",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719208"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "ACT",
+            "folio": "1/1184",
+            "volume": "",
+            "titleReference": "1/1184",
+            "editionNo": "",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "1 London Circuit, Canberra ACT 2601",
+            "landDescription": "BLOCK 1 SECTION 1184 DIVISION OF CITY",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "company",
+                  "ownerDetails": "Capital Ridge Pty Ltd",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Nil",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719208,
+          "dateOrdered": "2026-09-12T13:00:00",
+          "dateCompleted": "2026-09-12T13:00:16",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE08"
+        }
+      },
+      {
+        "scenario": "sample-09",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719209"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "NT",
+            "folio": "104/456",
+            "volume": "",
+            "titleReference": "104/456",
+            "editionNo": "",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "18 Smith Street, Darwin NT 0800",
+            "landDescription": "LOT 104 TOWN OF DARWIN",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "individual",
+                  "ownerDetails": "NGUYEN LINH",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Nil",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719209,
+          "dateOrdered": "2026-08-20T07:45:00",
+          "dateCompleted": "2026-08-20T07:45:11",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE09"
+        }
+      },
+      {
+        "scenario": "sample-10",
+        "status": 200,
+        "path_params": {
+          "orderId": "124719210"
+        },
+        "query": {},
+        "request": {},
+        "body": {
+          "titleAlertOrderId": "",
+          "relatedTitles": "",
+          "fileUrl": "",
+          "totalFee": null,
+          "data": {
+            "state": "NSW",
+            "folio": "3/SP3434",
+            "volume": "",
+            "titleReference": "3/SP3434",
+            "editionNo": "2",
+            "titleType": "",
+            "searchDateTime": "",
+            "issueDate": "",
+            "requestNo": "",
+            "previousTitle": "",
+            "address": "3/34 Kent Street, Millers Point NSW 2000",
+            "landDescription": "LOT 3 IN STRATA PLAN 3434 AT MILLERS POINT LOCAL GOVERNMENT AREA SYDNEY",
+            "landDescriptionDetails": {
+              "plans": [
+                {
+                  "planType": "",
+                  "plan": "",
+                  "parcelType": "",
+                  "parcel": "",
+                  "lot": "",
+                  "block": "",
+                  "section": ""
+                }
+              ],
+              "volumeType": "",
+              "district": "",
+              "unit": "",
+              "location": "",
+              "parentTitles": []
+            },
+            "registeredOwners": {
+              "ownerInfo": [
+                {
+                  "ownerType": "company",
+                  "ownerDetails": "Observatory Park Nominees Pty Ltd",
+                  "ownerShare": "1/1"
+                }
+              ],
+              "ownerInfoAdditional": ""
+            },
+            "reservations": [],
+            "provisions": [],
+            "dealings": {
+              "dealingInfo": "Lease AL556677",
+              "registeredDealings": {
+                "crownGrant": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ],
+                "easements": [],
+                "leases": [],
+                "subleases": [],
+                "underleases": [],
+                "productions": [],
+                "mortgages": [],
+                "caveats": [],
+                "covenants": [],
+                "vestings": [],
+                "transfers": [],
+                "interests": [],
+                "restrictions": [],
+                "otherEncumbrances": [
+                  {
+                    "serialNo": "",
+                    "dealingNo": "",
+                    "date": "",
+                    "description": "",
+                    "associatedDealings": []
+                  }
+                ]
+              }
+            },
+            "otherEasements": [],
+            "conditionsAndCovenants": [],
+            "scheduleOfUnitEntitlement": [],
+            "notations": {
+              "notationsInfo": "",
+              "dealingsAffectingTitle": [],
+              "priorityNotices": [],
+              "notationsOnPlan": [],
+              "registrarGeneralsNotes": []
+            },
+            "unregisteredDealings": [],
+            "administrativeAdvices": [],
+            "additionalInformation": [],
+            "otherInformation": [],
+            "warnings": []
+          },
+          "orderId": 124719210,
+          "dateOrdered": "2026-10-07T16:10:00",
+          "dateCompleted": "2026-10-07T16:10:08",
+          "status": "Complete",
+          "displayStatus": "",
+          "statusMessage": "",
+          "clientReference": "MITIGATE10"
+        }
+      }
+    ],
+    "POST /v3/api/national/titles/titlealert": [
+      {
+        "scenario": "sample-02",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "NSW"
+        },
+        "request": {
+          "titleReference": "45/DP128901",
+          "clientReference": "MITIGATE02",
+          "subscriptionPeriod": "ThreeMonth"
+        },
+        "body": {
+          "clientReference": "MITIGATE02",
+          "orderId": 124719202,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-02"
+        }
+      },
+      {
+        "scenario": "sample-03",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "VIC"
+        },
+        "request": {
+          "titleReference": "12345/678",
+          "clientReference": "MITIGATE03",
+          "subscriptionPeriod": "SixMonth"
+        },
+        "body": {
+          "clientReference": "MITIGATE03",
+          "orderId": 124719203,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-03"
+        }
+      },
+      {
+        "scenario": "sample-04",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "QLD"
+        },
+        "request": {
+          "titleReference": "8/SP199088",
+          "clientReference": "MITIGATE04",
+          "subscriptionPeriod": "TwelveMonth"
+        },
+        "body": {
+          "clientReference": "MITIGATE04",
+          "orderId": 124719204,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-04"
+        }
+      },
+      {
+        "scenario": "sample-06",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "SA"
+        },
+        "request": {
+          "titleReference": "5123/44",
+          "clientReference": "MITIGATE06",
+          "subscriptionPeriod": "ThreeMonth"
+        },
+        "body": {
+          "clientReference": "MITIGATE06",
+          "orderId": 124719206,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-06"
+        }
+      },
+      {
+        "scenario": "sample-07",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "TAS"
+        },
+        "request": {
+          "titleReference": "167890/12",
+          "clientReference": "MITIGATE07",
+          "subscriptionPeriod": "SixMonth"
+        },
+        "body": {
+          "clientReference": "MITIGATE07",
+          "orderId": 124719207,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-07"
+        }
+      },
+      {
+        "scenario": "sample-08",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "ACT"
+        },
+        "request": {
+          "titleReference": "1/1184",
+          "clientReference": "MITIGATE08",
+          "subscriptionPeriod": "TwelveMonth"
+        },
+        "body": {
+          "clientReference": "MITIGATE08",
+          "orderId": 124719208,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-08"
+        }
+      },
+      {
+        "scenario": "sample-10",
+        "status": 200,
+        "path_params": {},
+        "query": {
+          "state": "NSW"
+        },
+        "request": {
+          "titleReference": "3/SP3434",
+          "clientReference": "MITIGATE10",
+          "subscriptionPeriod": "ThreeMonth"
+        },
+        "body": {
+          "clientReference": "MITIGATE10",
+          "orderId": 124719210,
+          "status": "Complete",
+          "statusMessage": "Complete",
+          "displayStatus": "sample-10"
+        }
+      }
+    ]
+  }
+}

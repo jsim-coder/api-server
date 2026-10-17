@@ -103,6 +103,8 @@ def test_api_key_is_required_when_configured(settings, store) -> None:
     assert denied.status_code == 401
     allowed = client.get("/v1/my_route", headers={"x-api-key": "test-key"})
     assert allowed.status_code == 501
+    bearer = client.get("/v1/my_route", headers={"Authorization": "Bearer test-key"})
+    assert bearer.status_code == 501
 
 
 def test_csv_template_and_load_round_trip(settings, store) -> None:

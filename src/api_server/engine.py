@@ -44,7 +44,12 @@ class MockEngine:
 
         incoming = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
         if self.settings.api_key:
-            presented = incoming.get("x-api-key") or incoming.get("authorization", "").removeprefix("ApiKey ").strip()
+            auth = incoming.get("authorization", "")
+            presented = incoming.get("x-api-key") or ""
+            if not presented and auth.lower().startswith("apikey "):
+                presented = auth[7:].strip()
+            if not presented and auth.lower().startswith("bearer "):
+                presented = auth[7:].strip()
             if presented != self.settings.api_key:
                 return _error(401, "unauthorized", "Missing or invalid API key.")
 

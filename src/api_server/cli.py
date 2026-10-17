@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from api_server.catalogue import catalogue_path, load_catalogue_into_store
 from api_server.csv_templates import load_csv_into_store, write_generated_files
 from api_server.fixtures import build_store
 from api_server.settings import load_settings, repo_root
@@ -36,3 +37,24 @@ def load_fixtures_main(argv: list[str] | None = None) -> None:
     text = Path(args.csv).read_text(encoding="utf-8")
     count = load_csv_into_store(text, store)
     print(f"Loaded {count} fixture row(s).")
+
+
+def load_catalogue_main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Load the immutable LTO title catalogue into the fixture store.")
+    parser.add_argument(
+        "json",
+        nargs="?",
+        default="",
+        help="Optional path to lto-samples.json (defaults to fixtures/catalogue/lto-samples.json)",
+    )
+    args = parser.parse_args(argv)
+    settings = load_settings()
+    store = build_store(
+        kind=settings.store,
+        path=settings.store_path,
+        table_name=settings.table_name,
+        region=settings.aws_region,
+    )
+    path = Path(args.json) if args.json else catalogue_path()
+    count = load_catalogue_into_store(store, path)
+    print(f"Loaded {count} immutable catalogue fixture(s) from {path}.")

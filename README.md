@@ -10,9 +10,9 @@ It is not Mitigate. Drop OpenAPI/Swagger files in `openapi/`. One Python Lambda 
 powershell -ExecutionPolicy Bypass -File scripts/run-local.ps1
 ```
 
-Open http://127.0.0.1:8010/health
+Open http://127.0.0.1:8765/health
 
-Port **8010** so it can sit beside Mitigate on 8000.
+The script binds **8765** by default so it sits beside Mitigate on 8000. If Windows returns `WinError 10013`, that port is reserved (often by Hyper-V/WSL) even when nothing is listening. The script then tries 8770, 8780, 18010, and 9000. To force a port: `$env:API_SERVER_PORT = 9000`.
 
 ## Add a spec
 
@@ -35,6 +35,14 @@ powershell -ExecutionPolicy Bypass -File scripts/load-fixtures.ps1 fixtures/temp
 
 Each operation has 10 sample rows and one fallback row (`scenario` `default`). A call matches a row when every value in `path_params`, `query`, and `request` equals the call. Path values such as `{orderId}`, the query string, and top-level POST JSON fields are compared. The row with the most matching values wins. Any other call returns the fallback row. Use the same CSV for DynamoDB by setting `API_SERVER_STORE=dynamodb` before `load-fixtures`.
 
+National title create/get should use the **immutable catalogue** (the ten Mitigate working titles), not the generated CSV. That returns complete title `data` immediately:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/load-catalogue.ps1
+```
+
+With `API_SERVER_STORE=dynamodb` the same command writes those rows to the on-demand table. Unknown folios are not invented (`501`). Orders do not mutate the catalogue.
+
 ## AWS
 
 HTTP API (not a custom domain). One Lambda. One on-demand DynamoDB table. Tear down when idle:
@@ -49,7 +57,7 @@ After deploy, the printed base URL is the public enterprise-shaped host, for exa
 
 `https://{id}.execute-api.ap-southeast-2.amazonaws.com/v1/my_route?id=x`
 
-Adding or changing a spec requires a **redeploy** (specs are packed into the Lambda zip). Changing dummy rows only needs `load-fixtures` with `API_SERVER_STORE=dynamodb`.
+Adding or changing a spec requires a **redeploy** (specs are packed into the Lambda zip). Changing dummy CSV rows only needs `load-fixtures` with `API_SERVER_STORE=dynamodb`. Reloading the LTO catalogue uses `load-catalogue.ps1`.
 
 IAM: see `docs/operations/iam-deploy.md`. `James_Dev` today can create `mitigate-*` roles; this stack uses `mitigate-api-server-test-lambda`. DynamoDB permissions must be added to the deploy user.
 
