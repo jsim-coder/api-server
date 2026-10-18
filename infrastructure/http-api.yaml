@@ -106,15 +106,8 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
-  MockLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/api-server-${Environment}-mock"
-      RetentionInDays: 14
-
   MockFunction:
     Type: AWS::Lambda::Function
-    DependsOn: MockLogGroup
     Properties:
       FunctionName: !Sub "api-server-${Environment}-mock"
       Runtime: python3.12

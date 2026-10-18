@@ -104,6 +104,13 @@ catch {
 $apiUrl = (aws cloudformation describe-stacks --stack-name $stackName --region $region --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text).Trim()
 $table = (aws cloudformation describe-stacks --stack-name $stackName --region $region --query "Stacks[0].Outputs[?OutputKey=='TableName'].OutputValue" --output text).Trim()
 
+$logGroup = "/aws/lambda/api-server-$environment-mock"
+$previous = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+aws logs create-log-group --log-group-name $logGroup --region $region 2>&1 | Out-Null
+$ErrorActionPreference = $previous
+Invoke-Aws logs put-retention-policy --log-group-name $logGroup --retention-in-days 14 --region $region
+
 Write-Host ""
 Write-Host "AWS deploy finished."
 Write-Host "Public API base: $apiUrl"
