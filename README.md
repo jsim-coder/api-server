@@ -33,9 +33,9 @@ This writes `fixtures/templates/<spec>.csv` and `fixtures/guides/<spec>.md`. The
 powershell -ExecutionPolicy Bypass -File scripts/load-fixtures.ps1 fixtures/templates/infotrack_lto.csv
 ```
 
-Each operation has 10 sample rows and one fallback row (`scenario` `default`). A call matches a row when every value in `path_params`, `query`, and `request` equals the call. Path values such as `{orderId}`, the query string, and top-level POST JSON fields are compared. The row with the most matching values wins. Any other call returns the fallback row. Use the same CSV for DynamoDB by setting `API_SERVER_STORE=dynamodb` before `load-fixtures`.
+Each operation has 10 sample rows and one fallback row (`scenario` `default`). A call matches a row when every nested value in `path_params`, `query`, and `request` is satisfied by the call. `clientReference` is ignored. The row with the most constraints wins; a tie is HTTP 409. An empty request is a wildcard. Use the same CSV for DynamoDB by setting `API_SERVER_STORE=dynamodb` before `load-fixtures`.
 
-National title, address, owner, lot/plan, and document routes load from gitignored staging captures in `openapi/infotrack-data/`, not from generated CSV. POST returns the captured `Pending` body (order id, empty `data`). GET returns the captured terminal body (`Complete`, `Error`, or still `Waiting`). Unknown requests are `501`. Set **Title order latency** on `/admin` if GET should stay `Waiting` for extra seconds or polls before that terminal body.
+National title, address, owner, lot/plan, and document routes load from gitignored staging captures in `openapi/infotrack-data/`, not from generated CSV. Captured bodies are templates: POST returns a **new** order id and the caller’s `clientReference`. GET of that simulated id returns the pinned snapshot (search) or the active title version (alert). Unknown requests are `501`. Set **Title order latency** on `/admin` if GET should stay `Waiting` for extra seconds or polls. Use `/admin/scenario` to activate version 2 and queue a notification. Send `x-api-server-run` to isolate concurrent tests. See [support matrix](docs/operations/support-matrix.md), [URLs and auth](docs/operations/url-and-auth.md), and [scenarios](docs/operations/scenarios.md).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/load-catalogue.ps1
@@ -53,11 +53,11 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-aws.ps1
 powershell -ExecutionPolicy Bypass -File scripts/destroy-aws.ps1
 ```
 
-After deploy, the printed base URL is the public enterprise-shaped host, for example:
+After deploy, the printed base URL is the public origin (no `/service/au-api` unless the client adds it):
 
-`https://{id}.execute-api.ap-southeast-2.amazonaws.com/v1/my_route?id=x`
+`https://{id}.execute-api.ap-southeast-2.amazonaws.com/v3/api/national/titles`
 
-Adding or changing a spec requires a **redeploy** (specs are packed into the Lambda zip). Changing dummy CSV rows only needs `load-fixtures` with `API_SERVER_STORE=dynamodb`. Reloading staging captures uses `load-catalogue.ps1`.
+Adding or changing a spec requires a **redeploy** (specs are packed into the Lambda zip; capture JSON is not). Changing dummy CSV rows only needs `load-fixtures` with `API_SERVER_STORE=dynamodb`. Reloading staging captures uses `load-catalogue.ps1`. Hosted callbacks need `API_SERVER_WEBHOOK_ALLOWLIST` and, for Mitigate HMAC, `API_SERVER_WEBHOOK_SECRET`.
 
 IAM: see `docs/operations/iam-deploy.md`. `James_Dev` today can create `mitigate-*` roles; this stack uses `mitigate-api-server-test-lambda`. DynamoDB permissions must be added to the deploy user.
 
@@ -76,4 +76,4 @@ The admin portal is `/admin` on the API base URL. Sign in as `admin`. Set `API_S
 
 ## Security
 
-Do not commit `.env`, API keys, or production data. Optional `API_SERVER_KEY` requires header `x-api-key`.
+Do not commit `.env`, API keys, or production data. Local file mode may omit `API_SERVER_KEY`. Hosted mode fails closed: deploy and runtime require a test-client key (`x-api-key` or `Authorization: ApiKey`). Hosted callbacks must be HTTPS hosts on the allow-list. Deploy errors do not print parameter values. The Lambda zip packs only top-level `openapi/*.{json,yaml,yml}` files.

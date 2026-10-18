@@ -101,7 +101,8 @@ def test_address_capture_matches_street_fields(settings, store) -> None:
     )
     assert created.status_code == 200
     assert created.json()["status"] == "Pending"
-    fetched = client.get("/v3/api/national/titles/address/2448954")
+    order_id = str(created.json()["orderId"])
+    fetched = client.get(f"/v3/api/national/titles/address/{order_id}")
     assert fetched.json()["data"]["matchFound"] is True
 
 
@@ -125,6 +126,25 @@ def test_fixtures_from_catalogue_are_immutable_copies() -> None:
     assert len(rows) == 2
     assert rows[0].request == {"titleReference": "12/SP88012", "titleType": "CertificateOfTitle"}
     assert "clientReference" not in rows[0].request
+    search = {"data": {"titleReference": "12/SP88012", "address": "Sydney"}}
+    rows = fixtures_from_catalogue(
+        {
+            "titles": [
+                {
+                    "id": "sample-01",
+                    "state": "NSW",
+                    "folio_reference": "12/SP88012",
+                    "title_type": "CertificateOfTitle",
+                    "client_reference": "MITIGATE01",
+                    "alert_period_months": 0,
+                    "order_id": 124719201,
+                    "search": search,
+                }
+            ]
+        }
+    )
+    rows[0].body["data"]["titleReference"] = "mutated"
+    assert search["data"]["titleReference"] == "12/SP88012"
 
 
 def test_lambda_handler_reads_base64_body_and_query(monkeypatch, tmp_path) -> None:
@@ -161,4 +181,5 @@ def test_lambda_handler_reads_base64_body_and_query(monkeypatch, tmp_path) -> No
     assert result["statusCode"] == 200
     body = json.loads(result["body"])
     assert body["status"] == "Pending"
-    assert body["orderId"] == 2448718
+    assert body["clientReference"] == "ORGTEST"
+    assert body["orderId"] != 2448718

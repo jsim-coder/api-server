@@ -76,7 +76,7 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
             headers,
             payload,
             str(headers.get("content-type") or headers.get("Content-Type") or ""),
-            https=request_is_https(headers),
+            https=request_is_https(headers) or _get_engine().settings.hosted,
         )
         return _gateway_response(result)
     result = _get_engine().dispatch(method, path, query=query, headers=headers, body=_json_body(event))

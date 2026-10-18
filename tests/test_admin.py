@@ -79,7 +79,7 @@ def test_save_updates_the_api_response(settings, store) -> None:
     )
     client = _portal(settings, store)
     token = _sign_in(client)
-    original = match_sort_key({}, {"id": "a", "something": "b"}, {})
+    original = match_sort_key({}, {"id": "a", "something": "b"}, {}, "edit-me")
     saved = client.post(
         "/admin/route",
         data={
@@ -126,7 +126,7 @@ def test_delete_removes_the_row(settings, store) -> None:
             "path": "/v1/my_route",
             "action": "save",
             "row_count": "1",
-            "r0__original": match_sort_key({}, {"id": "a"}, {}),
+            "r0__original": match_sort_key({}, {"id": "a"}, {}, "temp"),
             "r0__delete": "1",
         },
         follow_redirects=False,
@@ -181,7 +181,7 @@ def test_lambda_admin_login_sets_a_cookie(monkeypatch, repo_tests) -> None:
     monkeypatch.setenv("API_SERVER_STORE_PATH", str(repo_tests / "does-not-need-to-exist.json"))
     monkeypatch.setenv("API_SERVER_OPENAPI_DIR", str(repo_tests / "data"))
     monkeypatch.setenv("API_SERVER_ADMIN_PASSWORD", "test-password")
-    monkeypatch.setenv("API_SERVER_ADMIN_SESSION_SECRET", "test-session-secret")
+    monkeypatch.setenv("API_SERVER_ADMIN_SESSION_SECRET", "test-session-secret-value-32chars!")
     import api_server.handler as handler_mod
 
     handler_mod._engine = None
@@ -237,7 +237,9 @@ def test_route_table_edits_request_and_keeps_nested_response(settings, store) ->
     assert "Place a sample order Creates a sample order from a title reference." in page.text
     assert "grid-scroll" in page.text
     assert "clientReference" in page.text
-    original = match_sort_key({}, {"state": "NSW"}, {"clientReference": "OLD", "titleReference": "1861/1"})
+    original = match_sort_key(
+        {}, {"state": "NSW"}, {"clientReference": "OLD", "titleReference": "1861/1"}, "sample-01"
+    )
     saved = client.post(
         "/admin/route",
         data={
@@ -270,7 +272,14 @@ def test_route_table_edits_request_and_keeps_nested_response(settings, store) ->
     assert row.body["clientReference"] == "SAME"
     assert row.body["orderId"] == 307121
     assert row.body["data"] == {"address": "keep"}
-    assert store.get("POST", "/v1/orders", {"state": "NSW"}, request={"clientReference": "OLD", "titleReference": "1861/1"}) is None
+    reused = store.get(
+        "POST",
+        "/v1/orders",
+        {"state": "NSW"},
+        request={"clientReference": "OLD", "titleReference": "1861/1"},
+    )
+    assert reused is not None
+    assert reused.request["clientReference"] == "SAME"
 
 
 def test_admin_pages_show_spec_forms_and_csv_export(settings, store) -> None:
@@ -380,7 +389,7 @@ def test_forms_view_saves_a_row(settings, store) -> None:
             "method": "GET",
             "path": "/v1/my_route",
             "action": "save-form",
-            "original_key": match_sort_key({}, {"id": "a"}, {}),
+            "original_key": match_sort_key({}, {"id": "a"}, {}, "edit-me"),
             "scenario": "edit-me",
             "status": "200",
             "path_params": "{}",
@@ -466,9 +475,10 @@ def test_webhook_sits_between_the_route_lists_and_sends_the_payload(settings, st
     assert "The request could not be verified" in example.text
     sent: dict[str, str] = {}
 
-    def capture(url: str, payload: str) -> tuple[int, str]:
+    def capture(url: str, payload: str, secret: str = "") -> tuple[int, str]:
         sent["url"] = url
         sent["payload"] = payload
+        sent["secret"] = secret
         return 202, '{"ok": true}'
 
     monkeypatch.setattr("api_server.admin_portal._post_callback", capture)

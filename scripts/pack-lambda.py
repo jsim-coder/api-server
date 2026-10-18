@@ -1,4 +1,4 @@
-"""Build the Lambda zip: api_server package, OpenAPI files, and PyYAML."""
+"""Build the Lambda zip: api_server package, allow-listed OpenAPI files, and PyYAML."""
 
 from __future__ import annotations
 
@@ -7,6 +7,31 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+SPEC_SUFFIXES = {".json", ".yaml", ".yml"}
+BLOCKED_ARCHIVE_PARTS = ("infotrack-data", "captures", ".env")
+
+
+def openapi_specs(openapi_dir: Path) -> list[Path]:
+    if not openapi_dir.is_dir():
+        return []
+    return sorted(
+        path
+        for path in openapi_dir.iterdir()
+        if path.is_file() and path.suffix.lower() in SPEC_SUFFIXES
+    )
+
+
+def verify_archive(archive_path: Path) -> None:
+    with zipfile.ZipFile(archive_path) as archive:
+        names = [name.replace("\\", "/") for name in archive.namelist()]
+    blocked = [name for name in names if any(part in name.split("/") for part in BLOCKED_ARCHIVE_PARTS) or name.endswith(".env")]
+    if blocked:
+        raise RuntimeError(f"Lambda zip includes blocked paths: {blocked[:8]}")
+    if not any(name.startswith("api_server/") and name.endswith(".py") for name in names):
+        raise RuntimeError("Lambda zip is missing the api_server package.")
+    if not any(name.startswith("openapi/") and Path(name).suffix.lower() in SPEC_SUFFIXES for name in names):
+        raise RuntimeError("Lambda zip is missing allow-listed OpenAPI specs.")
 
 
 def pack_lambda(root: Path, dest: Path) -> Path:
@@ -36,17 +61,19 @@ def pack_lambda(root: Path, dest: Path) -> Path:
             "--quiet",
         ]
     )
+    specs = openapi_specs(root / "openapi")
+    if not specs:
+        raise RuntimeError("No top-level OpenAPI specs found to pack.")
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as archive:
         src = root / "src" / "api_server"
         for path in src.rglob("*.py"):
             archive.write(path, Path("api_server") / path.relative_to(src))
-        openapi = root / "openapi"
-        for path in openapi.rglob("*"):
-            if path.is_file() and path.name != ".gitkeep":
-                archive.write(path, Path("openapi") / path.relative_to(openapi))
+        for path in specs:
+            archive.write(path, Path("openapi") / path.name)
         for path in stage.rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
                 archive.write(path, path.relative_to(stage).as_posix())
+    verify_archive(dest)
     return dest
 
 

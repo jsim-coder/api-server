@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -41,7 +42,7 @@ def load_catalogue_document(path: Path | None = None) -> dict[str, Any]:
 
 def _complete_body(row: dict[str, Any]) -> dict[str, Any]:
     search = row.get("search") if isinstance(row.get("search"), dict) else {}
-    body = dict(search)
+    body = copy.deepcopy(search)
     body["orderId"] = row.get("order_id")
     body["clientReference"] = row.get("client_reference")
     body["status"] = "Complete"
@@ -114,7 +115,9 @@ def fixtures_from_catalogue(payload: dict[str, Any]) -> list[Fixture]:
 
 def _clear_route(store: FixtureStore, method: str, path_template: str) -> None:
     for row in list(store.list_for_route(method, path_template)):
-        store.delete(method, path_template, match_sort_key(row.path_params, row.query, row.request))
+        store.delete(
+            method, path_template, match_sort_key(row.path_params, row.query, row.request, row.scenario)
+        )
 
 
 def load_catalogue_into_store(

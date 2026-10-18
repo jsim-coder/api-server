@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ class Fixture:
     query: dict[str, str]
     scenario: str
     path_params: dict[str, str] = field(default_factory=dict)
-    request: dict[str, str] = field(default_factory=dict)
+    request: dict[str, Any] = field(default_factory=dict)
 
 
 def match_token(value: Any) -> str | None:
@@ -53,17 +54,23 @@ def _tokens(values: dict[str, Any] | None) -> dict[str, str]:
     return tokens
 
 
-def match_sort_key(path_params: dict[str, Any] | None, query: dict[str, Any] | None, request: dict[str, Any] | None) -> str:
+def match_sort_key(
+    path_params: dict[str, Any] | None,
+    query: dict[str, Any] | None,
+    request: dict[str, Any] | None,
+    scenario: str = "",
+) -> str:
+    from api_server.matching import canonical_request
+
     path_tokens = _tokens(path_params)
     query_tokens = _tokens(query)
-    request_tokens = _tokens(request)
-    if not path_tokens and not query_tokens and not request_tokens:
+    request_canon = json.loads(canonical_request(request or {}))
+    if not path_tokens and not query_tokens and request_canon == {} and not scenario:
         return "DEFAULT"
-    return json.dumps(
-        {"path": path_tokens, "query": query_tokens, "request": request_tokens},
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    payload: dict[str, Any] = {"path": path_tokens, "query": query_tokens, "request": request_canon}
+    if scenario:
+        payload["scenario"] = scenario
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 
 def _satisfies(expected: dict[str, Any] | None, actual: dict[str, Any] | None) -> bool:
@@ -73,7 +80,9 @@ def _satisfies(expected: dict[str, Any] | None, actual: dict[str, Any] | None) -
 
 
 def constraint_count(fixture: Fixture) -> int:
-    return len(_tokens(fixture.path_params)) + len(_tokens(fixture.query)) + len(_tokens(fixture.request))
+    from api_server.matching import nested_constraint_count
+
+    return len(_tokens(fixture.path_params)) + len(_tokens(fixture.query)) + nested_constraint_count(fixture.request)
 
 
 def select_fixture(
@@ -82,15 +91,9 @@ def select_fixture(
     query: dict[str, Any] | None,
     request: dict[str, Any] | None,
 ) -> Fixture | None:
-    matches = [
-        row
-        for row in rows
-        if _satisfies(row.path_params, path_params) and _satisfies(row.query, query) and _satisfies(row.request, request)
-    ]
-    if not matches:
-        return None
-    matches.sort(key=lambda row: (-constraint_count(row), row.scenario))
-    return matches[0]
+    from api_server.matching import select_fixture as nested_select
+
+    return nested_select(rows, path_params, query, request)
 
 
 def route_key(method: str, path_template: str) -> str:
@@ -105,7 +108,7 @@ class FixtureStore:
         query: dict[str, str] | None = None,
         *,
         path_params: dict[str, str] | None = None,
-        request: dict[str, str] | None = None,
+        request: dict[str, Any] | None = None,
     ) -> Fixture | None:
         raise NotImplementedError
 
@@ -139,6 +142,27 @@ class FixtureStore:
     def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
         return now, 1 if increment_get else 0
 
+    def save_order(self, order: Any) -> None:
+        return None
+
+    def get_order(self, run_id: str, order_id: str) -> Any:
+        return None
+
+    def list_orders(self, run_id: str) -> list[Any]:
+        return []
+
+    def active_title_version(self, run_id: str, title_key: str) -> tuple[int, Any | None]:
+        return 1, None
+
+    def put_title_version(self, run_id: str, title_key: str, version: int, data: Any) -> None:
+        return None
+
+    def save_event(self, run_id: str, event: dict[str, Any]) -> None:
+        return None
+
+    def list_events(self, run_id: str) -> list[dict[str, Any]]:
+        return []
+
 
 class MemoryStore(FixtureStore):
     def __init__(self) -> None:
@@ -149,6 +173,10 @@ class MemoryStore(FixtureStore):
         self._delay_seconds = 0
         self._min_gets = 0
         self._title_clocks: dict[str, dict[str, float | int]] = {}
+        self._orders: dict[str, Any] = {}
+        self._title_versions: dict[str, dict[int, Any]] = {}
+        self._active_versions: dict[str, int] = {}
+        self._events: list[dict[str, Any]] = []
 
     def list_interests(self) -> list[str]:
         return list(self._interests)
@@ -171,14 +199,50 @@ class MemoryStore(FixtureStore):
         self._min_gets = max(0, int(min_gets))
 
     def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
+        from api_server.runtime import ttl_epoch
+
         key = str(order_id).strip()
         clock = self._title_clocks.get(key)
-        if clock is None:
-            clock = {"started_at": now, "get_count": 0}
+        expires = clock.get("expires_at") if clock else None
+        expired = expires not in (None, "", 0) and float(expires) <= now
+        if clock is None or expired:
+            clock = {"started_at": now, "get_count": 0, "expires_at": ttl_epoch(now)}
         if increment_get:
             clock["get_count"] = int(clock.get("get_count") or 0) + 1
+        clock["expires_at"] = ttl_epoch(now)
         self._title_clocks[key] = clock
         return float(clock["started_at"]), int(clock["get_count"])
+
+    def save_order(self, order: Any) -> None:
+        self._orders[f"{order.run_id}:{order.order_id}"] = order
+
+    def get_order(self, run_id: str, order_id: str) -> Any:
+        return self._orders.get(f"{run_id}:{order_id}")
+
+    def list_orders(self, run_id: str) -> list[Any]:
+        prefix = f"{run_id}:"
+        return [order for key, order in self._orders.items() if key.startswith(prefix)]
+
+    def active_title_version(self, run_id: str, title_key: str) -> tuple[int, Any | None]:
+        key = f"{run_id}:{title_key}"
+        version = self._active_versions.get(key, 1)
+        data = (self._title_versions.get(key) or {}).get(version)
+        return version, data
+
+    def put_title_version(self, run_id: str, title_key: str, version: int, data: Any) -> None:
+        key = f"{run_id}:{title_key}"
+        versions = dict(self._title_versions.get(key) or {})
+        versions[int(version)] = data
+        self._title_versions[key] = versions
+        self._active_versions[key] = int(version)
+
+    def save_event(self, run_id: str, event: dict[str, Any]) -> None:
+        item = dict(event)
+        item["run_id"] = run_id
+        self._events.append(item)
+
+    def list_events(self, run_id: str) -> list[dict[str, Any]]:
+        return [item for item in self._events if item.get("run_id") == run_id]
 
     def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
         return list(self._rows.get(route_key(method, path_template), []))
@@ -190,7 +254,7 @@ class MemoryStore(FixtureStore):
         query: dict[str, str] | None = None,
         *,
         path_params: dict[str, str] | None = None,
-        request: dict[str, str] | None = None,
+        request: dict[str, Any] | None = None,
     ) -> Fixture | None:
         rows = self.list_for_route(method, path_template)
         if not rows:
@@ -199,11 +263,11 @@ class MemoryStore(FixtureStore):
 
     def put(self, fixture: Fixture) -> None:
         key = route_key(fixture.method, fixture.path_template)
-        incoming = match_sort_key(fixture.path_params, fixture.query, fixture.request)
+        incoming = match_sort_key(fixture.path_params, fixture.query, fixture.request, fixture.scenario)
         rows = [
             row
             for row in self._rows.get(key, [])
-            if match_sort_key(row.path_params, row.query, row.request) != incoming
+            if match_sort_key(row.path_params, row.query, row.request, row.scenario) != incoming
         ]
         rows.append(fixture)
         self._rows[key] = rows
@@ -211,7 +275,9 @@ class MemoryStore(FixtureStore):
     def delete(self, method: str, path_template: str, sort_key: str) -> None:
         key = route_key(method, path_template)
         self._rows[key] = [
-            row for row in self._rows.get(key, []) if match_sort_key(row.path_params, row.query, row.request) != sort_key
+            row
+            for row in self._rows.get(key, [])
+            if match_sort_key(row.path_params, row.query, row.request, row.scenario) != sort_key
         ]
 
 
@@ -251,6 +317,22 @@ class FileStore(MemoryStore):
                         "get_count": _as_int(clock.get("get_count"), 0),
                     }
                 self._title_clocks = loaded
+            runtime = portal.get("runtime")
+            if isinstance(runtime, dict):
+                from api_server.runtime import SimulatedOrder
+
+                for item in runtime.get("orders") or []:
+                    if isinstance(item, dict):
+                        order = SimulatedOrder.from_item(item)
+                        self._orders[f"{order.run_id}:{order.order_id}"] = order
+                for key, versions in (runtime.get("titles") or {}).items():
+                    if isinstance(versions, dict):
+                        self._title_versions[str(key)] = {int(version): data for version, data in versions.items()}
+                for key, version in (runtime.get("active") or {}).items():
+                    self._active_versions[str(key)] = int(version)
+                events = runtime.get("events")
+                if isinstance(events, list):
+                    self._events = [item for item in events if isinstance(item, dict)]
         for key, rows in payload.items():
             if key.startswith("__") or not isinstance(rows, list):
                 continue
@@ -265,7 +347,7 @@ class FileStore(MemoryStore):
                         query=_tokens(row.get("query") or {}),
                         scenario=str(row.get("scenario") or "default"),
                         path_params=_tokens(row.get("path_params") or {}),
-                        request=_tokens(row.get("request") or {}),
+                        request=row.get("request") if isinstance(row.get("request"), dict) else {},
                     )
                 )
 
@@ -294,6 +376,18 @@ class FileStore(MemoryStore):
         self._write()
         return result
 
+    def save_order(self, order: Any) -> None:
+        super().save_order(order)
+        self._write()
+
+    def put_title_version(self, run_id: str, title_key: str, version: int, data: Any) -> None:
+        super().put_title_version(run_id, title_key, version, data)
+        self._write()
+
+    def save_event(self, run_id: str, event: dict[str, Any]) -> None:
+        super().save_event(run_id, event)
+        self._write()
+
     def _write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         dumped: dict[str, Any] = {}
@@ -314,6 +408,12 @@ class FileStore(MemoryStore):
             "webhook": {"url": self._webhook_url, "payload": self._webhook_payload},
             "title_timing": {"delay_seconds": self._delay_seconds, "min_gets": self._min_gets},
             "title_clocks": self._title_clocks,
+            "runtime": {
+                "orders": [order.as_item() for order in self._orders.values()],
+                "titles": self._title_versions,
+                "active": self._active_versions,
+                "events": self._events,
+            },
         }
         self.path.write_text(json.dumps(dumped, indent=2), encoding="utf-8")
 
@@ -347,7 +447,7 @@ class DynamoDbStore(FixtureStore):
                     query=_tokens(query),
                     scenario=str(item.get("scenario") or "default"),
                     path_params=_tokens(path_params),
-                    request=_tokens(request),
+                    request=request if isinstance(request, dict) else {},
                 )
             )
         return fixtures
@@ -359,7 +459,7 @@ class DynamoDbStore(FixtureStore):
         query: dict[str, str] | None = None,
         *,
         path_params: dict[str, str] | None = None,
-        request: dict[str, str] | None = None,
+        request: dict[str, Any] | None = None,
     ) -> Fixture | None:
         rows = self.list_for_route(method, path_template)
         if not rows:
@@ -370,12 +470,12 @@ class DynamoDbStore(FixtureStore):
         self.table.put_item(
             Item={
                 "pk": route_key(fixture.method, fixture.path_template),
-                "sk": match_sort_key(fixture.path_params, fixture.query, fixture.request),
+                "sk": match_sort_key(fixture.path_params, fixture.query, fixture.request, fixture.scenario),
                 "status": fixture.status,
                 "body_json": json.dumps(fixture.body),
                 "path_params_json": json.dumps(_tokens(fixture.path_params)),
                 "query_json": json.dumps(_tokens(fixture.query)),
-                "request_json": json.dumps(_tokens(fixture.request)),
+                "request_json": json.dumps(fixture.request),
                 "scenario": fixture.scenario,
             }
         )
@@ -421,21 +521,114 @@ class DynamoDbStore(FixtureStore):
         )
 
     def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
+        from decimal import Decimal
+
+        from api_server.runtime import ttl_epoch
+
         key = str(order_id).strip()
-        item = self.table.get_item(Key={"pk": "TITLE#clock", "sk": key}).get("Item") or {}
-        started_at = float(item.get("started_at") or now)
-        get_count = _as_int(item.get("get_count"), 0)
+        values: dict[str, Any] = {":now": Decimal(str(now)), ":ttl": Decimal(str(ttl_epoch(now)))}
+        expression = "SET started_at = if_not_exists(started_at, :now), expires_at = :ttl"
         if increment_get:
-            get_count += 1
+            expression += " ADD get_count :one"
+            values[":one"] = Decimal("1")
+        item = self.table.update_item(
+            Key={"pk": "TITLE#clock", "sk": key},
+            UpdateExpression=expression,
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW",
+        ).get("Attributes") or {}
+        return float(item.get("started_at") or now), _as_int(item.get("get_count"), 0)
+
+    def save_order(self, order: Any) -> None:
+        from api_server.runtime import ttl_epoch
+
         self.table.put_item(
             Item={
-                "pk": "TITLE#clock",
-                "sk": key,
-                "started_at": str(started_at),
-                "get_count": get_count,
+                "pk": f"RUN#{order.run_id}",
+                "sk": f"ORDER#{order.order_id}",
+                "body_json": json.dumps(order.as_item()),
+                "expires_at": ttl_epoch(),
             }
         )
-        return started_at, get_count
+
+    def get_order(self, run_id: str, order_id: str) -> Any:
+        from api_server.runtime import SimulatedOrder
+
+        item = self.table.get_item(Key={"pk": f"RUN#{run_id}", "sk": f"ORDER#{order_id}"}).get("Item") or {}
+        raw = item.get("body_json")
+        if not raw:
+            return None
+        payload = json.loads(raw)
+        return SimulatedOrder.from_item(payload) if isinstance(payload, dict) else None
+
+    def list_orders(self, run_id: str) -> list[Any]:
+        from api_server.runtime import SimulatedOrder
+
+        items: list[dict[str, Any]] = []
+        query_kwargs: dict[str, Any] = {
+            "KeyConditionExpression": Key("pk").eq(f"RUN#{run_id}") & Key("sk").begins_with("ORDER#"),
+        }
+        while True:
+            response = self.table.query(**query_kwargs)
+            items.extend(response.get("Items") or [])
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                break
+            query_kwargs["ExclusiveStartKey"] = last_key
+        orders: list[Any] = []
+        for item in items:
+            raw = item.get("body_json")
+            if not raw:
+                continue
+            payload = json.loads(raw)
+            if isinstance(payload, dict):
+                orders.append(SimulatedOrder.from_item(payload))
+        return orders
+
+    def put_title_version(self, run_id: str, title_key: str, version: int, data: Any) -> None:
+        from api_server.runtime import ttl_epoch
+
+        ttl = ttl_epoch()
+        self.table.put_item(
+            Item={
+                "pk": f"RUN#{run_id}",
+                "sk": f"TITLE#{title_key}#V#{version}",
+                "body_json": json.dumps(data),
+                "expires_at": ttl,
+            }
+        )
+        self.table.put_item(
+            Item={
+                "pk": f"RUN#{run_id}",
+                "sk": f"TITLE#{title_key}#ACTIVE",
+                "version": int(version),
+                "body_json": json.dumps(data),
+                "expires_at": ttl,
+            }
+        )
+
+    def active_title_version(self, run_id: str, title_key: str) -> tuple[int, Any | None]:
+        item = self.table.get_item(
+            Key={"pk": f"RUN#{run_id}", "sk": f"TITLE#{title_key}#ACTIVE"},
+            ConsistentRead=True,
+        ).get("Item") or {}
+        if not item:
+            return 1, None
+        data = json.loads(item.get("body_json") or "null")
+        return _as_int(item.get("version"), 1) or 1, data
+
+    def save_event(self, run_id: str, event: dict[str, Any]) -> None:
+        from api_server.runtime import ttl_epoch
+
+        event_id = str(event.get("event_id") or event.get("id") or uuid.uuid4())
+        self.table.put_item(
+            Item={
+                "pk": f"RUN#{run_id}",
+                "sk": f"EVENT#{event_id}",
+                "body_json": json.dumps(event),
+                "expires_at": ttl_epoch(),
+            }
+        )
 
 
 def _as_int(value: Any, default: int = 0) -> int:

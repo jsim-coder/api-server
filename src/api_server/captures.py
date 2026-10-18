@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from api_server.fixtures import Fixture, scalar_fields
+from api_server.fixtures import Fixture
+from api_server.matching import without_ignored
 from api_server.settings import repo_root
 
 POST_GET_TEMPLATES: dict[str, tuple[str, str]] = {
@@ -71,29 +72,32 @@ def _fixtures_from_capture(payload: dict[str, Any], fallback_id: str) -> list[Fi
     else:
         get_body = post_response
         get_status = _http_status(post)
-    if not order_id:
-        return []
     request = _request_match(request_body)
-    return [
+    post_status = _http_status(post)
+    rows = [
         Fixture(
             method="POST",
             path_template=post_template,
-            status=_http_status(post),
-            body=post_response,
+            status=post_status,
+            body=post_response if isinstance(post_response, dict) else {"error": "capture"},
             query=query,
             scenario=scenario,
             request=request,
-        ),
-        Fixture(
-            method="GET",
-            path_template=get_template,
-            status=get_status,
-            body=get_body,
-            query={},
-            scenario=scenario,
-            path_params={"orderId": order_id},
-        ),
+        )
     ]
+    if order_id:
+        rows.append(
+            Fixture(
+                method="GET",
+                path_template=get_template,
+                status=get_status,
+                body=get_body,
+                query={},
+                scenario=scenario,
+                path_params={"orderId": order_id},
+            )
+        )
+    return rows
 
 
 def _first_post(exchanges: list[Any]) -> dict[str, Any] | None:
@@ -134,10 +138,16 @@ def _get_rank(exchange: dict[str, Any]) -> int:
 
 
 def _http_status(exchange: dict[str, Any]) -> int:
+    raw = exchange.get("http_status")
+    if raw in (None, ""):
+        return 200
     try:
-        return int(exchange.get("http_status") or 200)
+        status = int(raw)
     except (TypeError, ValueError):
         return 200
+    if status <= 0:
+        return 502
+    return status
 
 
 def _query_map(raw: Any, state: Any) -> dict[str, str]:
@@ -154,10 +164,9 @@ def _query_map(raw: Any, state: Any) -> dict[str, str]:
     return query
 
 
-def _request_match(body: dict[str, Any]) -> dict[str, str]:
-    fields = scalar_fields(body)
-    fields.pop("clientReference", None)
-    return fields
+def _request_match(body: dict[str, Any]) -> dict[str, Any]:
+    cleaned = without_ignored(body)
+    return cleaned if isinstance(cleaned, dict) else {}
 
 
 def _order_id_from_path(path: str, post_path: str) -> str:

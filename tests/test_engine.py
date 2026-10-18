@@ -107,6 +107,47 @@ def test_api_key_is_required_when_configured(settings, store) -> None:
     assert bearer.status_code == 501
 
 
+def test_hosted_mode_fails_closed_without_a_key(settings, store) -> None:
+    hosted = Settings(
+        openapi_dir=settings.openapi_dir,
+        store=settings.store,
+        store_path=settings.store_path,
+        table_name="",
+        api_key="",
+        aws_region=settings.aws_region,
+        hosted=True,
+    )
+    from fastapi.testclient import TestClient
+
+    from api_server.app import create_app
+    from api_server.engine import MockEngine
+
+    client = TestClient(create_app(settings=hosted, engine=MockEngine(hosted, store)))
+    denied = client.get("/v1/my_route")
+    assert denied.status_code == 401
+    health = client.get("/health")
+    assert health.status_code == 200
+
+
+def test_hosted_settings_require_an_api_key(tmp_path, repo_tests) -> None:
+    from api_server.settings import load_settings
+
+    try:
+        load_settings(
+            {
+                "API_SERVER_STORE": "file",
+                "API_SERVER_STORE_PATH": str(tmp_path / "store.json"),
+                "API_SERVER_OPENAPI_DIR": str(repo_tests / "data"),
+                "API_SERVER_HOSTED": "true",
+            },
+            root=tmp_path,
+        )
+    except RuntimeError as error:
+        assert "API_SERVER_KEY" in str(error)
+        return
+    raise AssertionError("hosted mode must require an API key")
+
+
 def test_csv_template_and_load_round_trip(settings, store) -> None:
     csv_text = generate_template_csv(settings.openapi_dir)
     assert "method,path,scenario,status,path_params,query,request,body" in csv_text

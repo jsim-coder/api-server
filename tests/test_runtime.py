@@ -1,0 +1,200 @@
+from fastapi.testclient import TestClient
+
+from api_server.app import create_app
+from api_server.engine import MockEngine
+from api_server.fixtures import Fixture
+from api_server.openapi_load import load_specs, operations_from_specs
+from api_server.settings import repo_root
+
+
+def _client(settings, store):
+    operations = operations_from_specs(load_specs(repo_root() / "openapi"))
+    return TestClient(create_app(settings=settings, engine=MockEngine(settings, store, operations)))
+
+
+def _seed_title(store) -> None:
+    body = {
+        "orderId": 2448718,
+        "clientReference": "captured",
+        "status": "Pending",
+        "data": None,
+    }
+    complete = {
+        "orderId": 2448718,
+        "clientReference": "captured",
+        "status": "Complete",
+        "data": {"titleReference": "3/SP3434", "owner": "Existing owner"},
+    }
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v3/api/national/titles",
+            status=200,
+            body=body,
+            query={"state": "NSW"},
+            scenario="title",
+            request={"titleReference": "3/SP3434", "titleType": "CertificateOfTitle"},
+        )
+    )
+    store.put(
+        Fixture(
+            method="GET",
+            path_template="/v3/api/national/titles/{orderId}",
+            status=200,
+            body=complete,
+            query={},
+            scenario="title",
+            path_params={"orderId": "2448718"},
+        )
+    )
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v3/api/national/titles/titlealert",
+            status=200,
+            body={"orderId": 1, "status": "Complete", "clientReference": "captured"},
+            query={"state": "NSW"},
+            scenario="alert",
+            request={"titleReference": "3/SP3434"},
+        )
+    )
+    store.put(
+        Fixture(
+            method="GET",
+            path_template="/v3/api/national/titles/titlealert/{orderId}",
+            status=200,
+            body={"orderId": 1, "status": "Complete", "data": complete["data"]},
+            query={},
+            scenario="alert",
+            path_params={"orderId": "1"},
+        )
+    )
+
+
+def test_each_post_gets_a_fresh_order_and_echoes_client_reference(settings, store) -> None:
+    _seed_title(store)
+    client = _client(settings, store)
+    first = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "A"},
+    )
+    second = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "B"},
+    )
+    assert first.json()["orderId"] != 2448718
+    assert second.json()["orderId"] != first.json()["orderId"]
+    assert first.json()["clientReference"] == "A"
+    assert second.json()["clientReference"] == "B"
+    fetched = client.get(f"/v3/api/national/titles/{first.json()['orderId']}")
+    assert fetched.json()["clientReference"] == "A"
+    assert fetched.json()["data"]["owner"] == "Existing owner"
+
+
+def test_compat_prefix_and_ambiguous_nested_address(settings, store) -> None:
+    _seed_title(store)
+    client = _client(settings, store)
+    created = client.post(
+        "/service/au-api/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "prefix"},
+    )
+    assert created.status_code == 200
+    health = client.get("/service/au-api/health")
+    assert health.status_code == 200
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v3/api/national/titles/address",
+            status=200,
+            body={"ok": 1},
+            query={"state": "NSW"},
+            scenario="one",
+            request={"streetName": "Good", "streetNumber": {"streetNumberFrom": "49"}},
+        )
+    )
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v3/api/national/titles/address",
+            status=200,
+            body={"ok": 2},
+            query={"state": "NSW"},
+            scenario="two",
+            request={"streetName": "Good", "streetNumber": {"streetNumberFrom": "49"}},
+        )
+    )
+    clash = client.post(
+        "/v3/api/national/titles/address",
+        params={"state": "NSW"},
+        json={"streetName": "Good", "streetNumber": {"streetNumberFrom": "49"}},
+    )
+    assert clash.status_code == 409
+
+
+def test_title_version_change_is_isolated_by_run(settings, store) -> None:
+    _seed_title(store)
+    client = _client(settings, store)
+    headers_a = {"x-api-server-run": "run-a"}
+    headers_b = {"x-api-server-run": "run-b"}
+    search_a = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        headers=headers_a,
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "A1"},
+    )
+    alert = client.post(
+        "/v3/api/national/titles/titlealert",
+        params={"state": "NSW"},
+        headers=headers_a,
+        json={"titleReference": "3/SP3434", "clientReference": "ALERT-A"},
+    )
+    search_b = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        headers=headers_b,
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "B1"},
+    )
+    store.put_title_version("run-a", "NSW#3/SP3434", 2, {"titleReference": "3/SP3434", "owner": "Replacement owner"})
+    original = client.get(f"/v3/api/national/titles/{search_a.json()['orderId']}", headers=headers_a)
+    alert_get = client.get(f"/v3/api/national/titles/titlealert/{alert.json()['orderId']}", headers=headers_a)
+    other = client.get(f"/v3/api/national/titles/{search_b.json()['orderId']}", headers=headers_b)
+    follow_up = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        headers=headers_a,
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "A2"},
+    )
+    follow_get = client.get(f"/v3/api/national/titles/{follow_up.json()['orderId']}", headers=headers_a)
+    assert original.json()["data"]["owner"] == "Existing owner"
+    assert alert_get.json()["data"]["owner"] == "Replacement owner"
+    assert other.json()["data"]["owner"] == "Existing owner"
+    assert follow_get.json()["data"]["owner"] == "Replacement owner"
+    assert follow_up.json()["orderId"] != search_a.json()["orderId"]
+
+
+def test_repeated_latency_starts_a_new_clock(settings, store, monkeypatch) -> None:
+    _seed_title(store)
+    store.save_title_timing(20, 1)
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr("api_server.engine.time.time", lambda: clock["now"])
+    client = _client(settings, store)
+    first = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "L1"},
+    )
+    waiting = client.get(f"/v3/api/national/titles/{first.json()['orderId']}")
+    assert waiting.json()["status"] == "Waiting"
+    clock["now"] = 1_030.0
+    done = client.get(f"/v3/api/national/titles/{first.json()['orderId']}")
+    assert done.json()["status"] == "Complete"
+    second = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "L2"},
+    )
+    again = client.get(f"/v3/api/national/titles/{second.json()['orderId']}")
+    assert again.json()["status"] == "Waiting"

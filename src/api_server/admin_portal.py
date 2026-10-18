@@ -5,9 +5,10 @@ import hashlib
 import hmac
 import html
 import json
+import secrets
 import time
+import uuid
 import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from email import message_from_bytes
 from email.policy import default
@@ -15,15 +16,20 @@ from io import StringIO
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from api_server.callbacks import callback_url_error, post_callback
 from api_server.csv_templates import fixtures_from_csv, fixtures_to_csv
 from api_server.engine import MockEngine, MockResponse
 from api_server.examples import match_fields
 from api_server.fixtures import Fixture, _tokens, match_sort_key, route_key
 from api_server.openapi_load import Operation
+from api_server.runtime import title_key
 
 COOKIE_NAME = "api_server_admin"
 SESSION_SECONDS = 12 * 60 * 60
 MAX_BODY_BYTES = 1_000_000
+_LOGIN_FAILURES: dict[str, list[float]] = {}
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_FAILURES = 8
 
 HTML_HEADERS = {
     "content-type": "text/html; charset=utf-8",
@@ -99,7 +105,7 @@ def handle_admin(
     form = _parse_form(content_type, body or b"")
     session = _read_session(header_map, settings.admin_session_secret)
     if path_only == "/admin/login":
-        return _login(engine, method, form, session, https=https, failed=False)
+        return _login(engine, method, form, session, headers=header_map, https=https, failed=False)
     if path_only == "/admin/logout" and method.upper() == "POST":
         if session is None or not _token_ok(form, session):
             return _redirect("/admin/login", https=https)
@@ -122,6 +128,10 @@ def handle_admin(
         return _webhook_page(engine, query or {}, session)
     if path_only == "/admin/webhook" and method.upper() == "POST":
         return _webhook_post(engine, form, session, https=https)
+    if path_only == "/admin/scenario" and method.upper() == "GET":
+        return _scenario_page(engine, session)
+    if path_only == "/admin/scenario" and method.upper() == "POST":
+        return _scenario_post(engine, form, session, https=https)
     if path_only == "/admin/route" and method.upper() == "GET":
         return _route_page(engine, query or {}, session, error="")
     if path_only == "/admin/route" and method.upper() == "POST":
@@ -129,7 +139,16 @@ def handle_admin(
     return _page(404, _layout("Admin portal", "<p>That admin page does not exist.</p>", signed_in=True, token=session))
 
 
-def _login(engine: MockEngine, method: str, form: dict[str, str], session: str | None, *, https: bool, failed: bool) -> MockResponse:
+def _login(
+    engine: MockEngine,
+    method: str,
+    form: dict[str, str],
+    session: str | None,
+    *,
+    headers: dict[str, str],
+    https: bool,
+    failed: bool,
+) -> MockResponse:
     if session is not None and method.upper() == "GET":
         return _redirect("/admin", https=https)
     if method.upper() == "POST":
@@ -138,8 +157,11 @@ def _login(engine: MockEngine, method: str, form: dict[str, str], session: str |
         username_ok = _secrets_equal(username, "admin")
         password_ok = _secrets_equal(password, engine.settings.admin_password)
         if username_ok and password_ok:
+            _clear_login_failures(headers)
             token = _sign_session(engine.settings.admin_session_secret)
             return _redirect("/admin", https=https, cookie=_cookie(token, https=https, clear=False))
+        if _login_throttled(headers):
+            return _page(429, _layout("Sign in", "<p class=\"error\" role=\"alert\">Too many failed sign-in attempts. Wait and try again.</p>", signed_in=False))
         failed = True
     message = "<p class=\"error\" role=\"alert\">Sign-in failed.</p>" if failed else ""
     body = f"""
@@ -195,7 +217,7 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
     {interest_table}
     <hr class="split">
     {timing}
-    <p><a class="button" href="/admin/webhook">Webhook</a></p>
+    <p><a class="button" href="/admin/webhook">Webhook</a> <a class="button" href="/admin/scenario">Scenario</a></p>
     <hr class="split">
     <h2>All APIs</h2>
     {_route_table(engine, list(engine.operations), interests, token)}
@@ -315,7 +337,7 @@ def _webhook_page(
     body = f"""
     <p><a href="/admin">All routes</a></p>
     <h1>Webhook</h1>
-    <p>Send an order notification to a callback URL. Paste the JSON, or load an example.</p>
+    <p>Send an order notification to a callback URL. Hosted sends sign <code>x-mitigate-signature</code> when a webhook secret is configured. This is the Mitigate HMAC profile, not InfoTrack’s production scheme.</p>
     {notice}
     <form method="post" action="/admin/webhook" class="card">
       <input type="hidden" name="token" value="{html.escape(token)}">
@@ -346,7 +368,7 @@ def _webhook_post(engine: MockEngine, form: dict[str, str], token: str, *, https
     if len(payload) > 100_000:
         return _webhook_page(engine, {}, token, error="The payload is too large.", url=url, payload=payload[:100_000])
     if action == "send":
-        error = _callback_url_error(url)
+        error = callback_url_error(url, hosted=engine.settings.hosted, allowlist=engine.settings.webhook_allowlist)
         if error:
             return _webhook_page(engine, {}, token, error=error, url=url, payload=payload)
         try:
@@ -355,7 +377,7 @@ def _webhook_post(engine: MockEngine, form: dict[str, str], token: str, *, https
             return _webhook_page(engine, {}, token, error="The payload must be JSON.", url=url, payload=payload)
         engine.store.save_webhook(url, payload)
         try:
-            result = _post_callback(url, payload)
+            result = _deliver_callback(engine, "default", url, payload, kind="webhook")
         except urllib.error.URLError:
             return _webhook_page(engine, {}, token, error="The callback could not be reached.", url=url, payload=payload)
         return _webhook_page(engine, {}, token, url=url, payload=payload, result=result)
@@ -363,30 +385,96 @@ def _webhook_post(engine: MockEngine, form: dict[str, str], token: str, *, https
     return _redirect("/admin/webhook?saved=1", https=https)
 
 
-def _callback_url_error(url: str) -> str:
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme not in {"http", "https"} or not host:
-        return "The callback URL must start with http:// or https://."
-    if host in {"169.254.169.254", "metadata.google.internal"}:
-        return "That callback URL is not allowed."
-    return ""
+def _post_callback(url: str, payload: str, secret: str = "") -> tuple[int, str]:
+    info = post_callback(url, payload, secret=secret)
+    if info.get("outcome") == "not_sent":
+        raise urllib.error.URLError("not sent")
+    return int(info.get("status") or 0), str(info.get("excerpt") or "")
 
 
-def _post_callback(url: str, payload: str) -> tuple[int, str]:
-    request = urllib.request.Request(
-        url,
-        data=payload.encode("utf-8"),
-        headers={"content-type": "application/json"},
-        method="POST",
-    )
+def _deliver_callback(engine: MockEngine, run_id: str, url: str, payload: str, *, kind: str) -> tuple[int, str]:
+    event_id = str(uuid.uuid4())
+    queued = {"event_id": event_id, "kind": kind, "url": url, "payload": payload, "outcome": "queued"}
+    engine.store.save_event(run_id, queued)
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            raw = response.read(8000)
-            return int(response.status), raw.decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        raw = exc.read(8000)
-        return int(exc.code), raw.decode("utf-8", errors="replace")
+        result = _post_callback(url, payload, secret=engine.settings.webhook_secret)
+    except urllib.error.URLError:
+        queued["outcome"] = "not_sent"
+        engine.store.save_event(run_id, queued)
+        raise
+    queued["outcome"] = "delivered" if 200 <= result[0] < 300 else "rejected"
+    queued["status"] = result[0]
+    queued["excerpt"] = result[1][:800]
+    engine.store.save_event(run_id, queued)
+    return result
+
+
+def _scenario_page(engine: MockEngine, token: str, error: str = "") -> MockResponse:
+    orders = engine.store.list_orders("default")
+    rows = "".join(
+        "<tr>"
+        f"<td>{html.escape(order.order_id)}</td>"
+        f"<td>{html.escape(order.kind)}</td>"
+        f"<td>{html.escape(order.title_key)}</td>"
+        f"<td>{html.escape(order.client_reference)}</td>"
+        f"<td>v{order.pinned_version}</td>"
+        "</tr>"
+        for order in orders
+    ) or "<tr><td colspan=\"5\">No simulated orders yet.</td></tr>"
+    note = f"<p class=\"error\">{html.escape(error)}</p>" if error else ""
+    body = f"""
+    <h1>Scenario</h1>
+    {note}
+    <p>Search orders keep version 1. Activating version 2 updates the live title and queued notification. A later search returns version 2.</p>
+    <div class="wrap"><table><thead><tr><th>Order</th><th>Kind</th><th>Title</th><th>Client reference</th><th>Pinned</th></tr></thead><tbody>{rows}</tbody></table></div>
+    <form method="post" action="/admin/scenario" class="card">
+      {_token_field(token)}
+      <label for="state">State</label>
+      <input id="state" name="state" type="text" value="NSW" required>
+      <label for="folio">Title reference</label>
+      <input id="folio" name="folio" type="text" required>
+      <label for="data">Version 2 title data JSON</label>
+      <textarea id="data" name="data">{{}}</textarea>
+      <p><button type="submit">Activate version 2 and queue notification</button></p>
+    </form>
+    """
+    return _page(400 if error else 200, _layout("Scenario", body, signed_in=True, token=token))
+
+
+def _scenario_post(engine: MockEngine, form: dict[str, str], token: str, *, https: bool) -> MockResponse:
+    state = (form.get("state") or "").strip().upper()
+    folio = (form.get("folio") or "").strip()
+    raw = form.get("data") or "{}"
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return _scenario_page(engine, token, error="Version 2 data must be JSON.")
+    key = title_key(state, folio)
+    engine.store.put_title_version("default", key, 2, data)
+    url, _payload = engine.store.get_webhook()
+    related = [order for order in engine.store.list_orders("default") if order.title_key == key]
+    payload = json.dumps(
+        {
+            "orderId": related[-1].order_id if related else "",
+            "clientReference": related[-1].client_reference if related else "",
+            "orderStatus": "Complete",
+            "titleReference": folio,
+            "state": state,
+            "version": 2,
+        }
+    )
+    engine.store.save_event(
+        "default",
+        {"kind": "activate", "title_key": key, "version": 2, "payload": payload, "outcome": "queued"},
+    )
+    if url:
+        error = callback_url_error(url, hosted=engine.settings.hosted, allowlist=engine.settings.webhook_allowlist)
+        if not error:
+            try:
+                _deliver_callback(engine, "default", url, payload, kind="title-change")
+            except urllib.error.URLError:
+                return _scenario_page(engine, token, error="Version 2 is active but the callback could not be reached.")
+    return _redirect("/admin/scenario", https=https)
 
 
 def _route_table(engine: MockEngine, operations: list[Operation], interests: set[str], token: str) -> str:
@@ -503,7 +591,7 @@ def _forms_page(
     forms = []
     draft_used = False
     for fixture in fixtures:
-        key = match_sort_key(fixture.path_params, fixture.query, fixture.request)
+        key = match_sort_key(fixture.path_params, fixture.query, fixture.request, fixture.scenario)
         fields = _fields_from_fixture(fixture)
         if draft and draft.get("original_key") == key:
             fields = draft
@@ -757,12 +845,12 @@ def _apply_table_csv(engine: MockEngine, method: str, path: str, text: str) -> t
         return "Check the status and the response numbers.", 0
     if not pending:
         return "The CSV has no rows for this route.", 0
-    new_keys = [match_sort_key(row.path_params, row.query, row.request) for row in pending]
+    new_keys = [match_sort_key(row.path_params, row.query, row.request, row.scenario) for row in pending]
     if len(new_keys) != len(set(new_keys)):
         return "Two rows use the same request values.", 0
     kept = set(new_keys)
     for old in existing:
-        original = match_sort_key(old.path_params, old.query, old.request)
+        original = match_sort_key(old.path_params, old.query, old.request, old.scenario)
         if original not in kept:
             engine.store.delete(method, path, original)
     for fixture in pending:
@@ -973,7 +1061,7 @@ def _sample_cells(
     if fixture is not None:
         scenario = fixture.scenario
         status = str(fixture.status)
-        original = match_sort_key(fixture.path_params, fixture.query, fixture.request)
+        original = match_sort_key(fixture.path_params, fixture.query, fixture.request, fixture.scenario)
     if draft is not None:
         scenario = draft.get(f"r{index}__scenario", scenario)
         status = draft.get(f"r{index}__status", status)
@@ -1039,7 +1127,7 @@ def _save_table(engine: MockEngine, method: str, path: str, form: dict[str, str]
     if operation is None:
         return "That route is not in the OpenAPI file."
     fixtures = engine.store.list_for_route(method, path)
-    by_key = {match_sort_key(row.path_params, row.query, row.request): row for row in fixtures}
+    by_key = {match_sort_key(row.path_params, row.query, row.request, row.scenario): row for row in fixtures}
     columns = _table_columns(operation, fixtures)
     try:
         row_count = int(form.get("row_count") or "0")
@@ -1098,7 +1186,7 @@ def _save_table(engine: MockEngine, method: str, path: str, form: dict[str, str]
                 original,
             )
         )
-    new_keys = [match_sort_key(row.path_params, row.query, row.request) for row, _original in pending]
+    new_keys = [match_sort_key(row.path_params, row.query, row.request, row.scenario) for row, _original in pending]
     if len(new_keys) != len(set(new_keys)):
         return "Two rows use the same request values."
     kept = set(new_keys)
@@ -1244,7 +1332,7 @@ def _save_form(engine: MockEngine, method: str, path: str, form: dict[str, str])
         request=_tokens(request),
     )
     original = form.get("original_key") or ""
-    new_key = match_sort_key(fixture.path_params, fixture.query, fixture.request)
+    new_key = match_sort_key(fixture.path_params, fixture.query, fixture.request, fixture.scenario)
     if original and original != new_key:
         engine.store.delete(method, path, original)
     engine.store.put(fixture)
@@ -1276,7 +1364,7 @@ def _row_form(method: str, path: str, token: str, fields: dict[str, str], error:
 
 def _fields_from_fixture(fixture: Fixture) -> dict[str, str]:
     return {
-        "original_key": match_sort_key(fixture.path_params, fixture.query, fixture.request),
+        "original_key": match_sort_key(fixture.path_params, fixture.query, fixture.request, fixture.scenario),
         "scenario": fixture.scenario,
         "status": str(fixture.status),
         "path_params": json.dumps(fixture.path_params, indent=2, sort_keys=True),
@@ -1349,9 +1437,28 @@ def _cookie(token: str, *, https: bool, clear: bool) -> str:
     return "; ".join(parts)
 
 
+def _client_key(headers: dict[str, str] | None) -> str:
+    incoming = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
+    forwarded = (incoming.get("x-forwarded-for") or "").split(",")[0].strip()
+    return forwarded or incoming.get("x-real-ip") or "local"
+
+
+def _login_throttled(headers: dict[str, str] | None) -> bool:
+    key = _client_key(headers)
+    now = time.time()
+    recent = [stamp for stamp in _LOGIN_FAILURES.get(key, []) if now - stamp < _LOGIN_WINDOW_SECONDS]
+    recent.append(now)
+    _LOGIN_FAILURES[key] = recent
+    return len(recent) > _LOGIN_MAX_FAILURES
+
+
+def _clear_login_failures(headers: dict[str, str] | None) -> None:
+    _LOGIN_FAILURES.pop(_client_key(headers), None)
+
+
 def _sign_session(secret: str) -> str:
     expires = int(time.time()) + SESSION_SECONDS
-    payload = f"admin.{expires}".encode()
+    payload = f"admin.{expires}.{secrets.token_hex(8)}".encode()
     signature = hmac.new(secret.encode(), payload, hashlib.sha256).digest()
     return f"{_b64(payload)}.{_b64(signature)}"
 
@@ -1384,11 +1491,11 @@ def _session_valid(secret: str, token: str) -> bool:
     if not hmac.compare_digest(signature, expected):
         return False
     text = payload.decode("utf-8", errors="replace")
-    role, _, expires_text = text.partition(".")
-    if role != "admin":
+    parts = text.split(".")
+    if len(parts) < 2 or parts[0] != "admin":
         return False
     try:
-        expires = int(expires_text)
+        expires = int(parts[1])
     except ValueError:
         return False
     return expires > int(time.time())

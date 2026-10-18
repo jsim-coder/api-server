@@ -30,8 +30,16 @@ $stackName = if ($env:API_SERVER_STACK) { $env:API_SERVER_STACK } else { "api-se
 $apiKey = if ($env:API_SERVER_KEY) { $env:API_SERVER_KEY } else { "" }
 $adminPassword = if ($env:API_SERVER_ADMIN_PASSWORD) { $env:API_SERVER_ADMIN_PASSWORD } else { "" }
 $adminSession = if ($env:API_SERVER_ADMIN_SESSION_SECRET) { $env:API_SERVER_ADMIN_SESSION_SECRET } else { "" }
+$webhookSecret = if ($env:API_SERVER_WEBHOOK_SECRET) { $env:API_SERVER_WEBHOOK_SECRET } else { "" }
+$webhookAllowlist = if ($env:API_SERVER_WEBHOOK_ALLOWLIST) { $env:API_SERVER_WEBHOOK_ALLOWLIST } else { "" }
+if (-not $apiKey) {
+    throw "Set API_SERVER_KEY before deploy. Hosted mode fails closed without a test-client key."
+}
 if (-not $adminPassword -or -not $adminSession) {
     throw "Set API_SERVER_ADMIN_PASSWORD and API_SERVER_ADMIN_SESSION_SECRET before deploy. Do not store them in git."
+}
+if ($adminSession.Length -lt 32) {
+    throw "API_SERVER_ADMIN_SESSION_SECRET must be at least 32 characters."
 }
 $template = Join-Path $root "infrastructure\http-api.yaml"
 $python = Join-Path $root ".venv\Scripts\python.exe"
@@ -45,7 +53,7 @@ function Invoke-Aws {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AwsArgs)
     & aws @AwsArgs
     if ($LASTEXITCODE -ne 0) {
-        throw "AWS CLI failed: aws $($AwsArgs -join ' ')"
+        throw "AWS CLI failed. Command arguments are omitted so secrets are not printed."
     }
 }
 
@@ -79,14 +87,19 @@ $artifactKey = "functions-$zipHash.zip"
 Write-Host "Uploading s3://$artifactBucket/$artifactKey"
 Invoke-Aws s3 cp $zipPath "s3://$artifactBucket/$artifactKey" --region $region --only-show-errors
 
-Invoke-Aws cloudformation deploy `
-    --template-file $template `
-    --stack-name $stackName `
-    --region $region `
-    --capabilities CAPABILITY_NAMED_IAM `
-    --parameter-overrides "Environment=$environment" "ApiKey=$apiKey" "AdminPassword=$adminPassword" "AdminSessionSecret=$adminSession" "ArtifactBucket=$artifactBucket" "ArtifactKey=$artifactKey" `
-    --tags Application=api-server Environment=$environment Owner=mitigate CostAllocation=test-api-server `
-    --no-fail-on-empty-changeset
+try {
+    Invoke-Aws cloudformation deploy `
+        --template-file $template `
+        --stack-name $stackName `
+        --region $region `
+        --capabilities CAPABILITY_NAMED_IAM `
+        --parameter-overrides "Environment=$environment" "ApiKey=$apiKey" "AdminPassword=$adminPassword" "AdminSessionSecret=$adminSession" "WebhookSecret=$webhookSecret" "WebhookAllowlist=$webhookAllowlist" "ArtifactBucket=$artifactBucket" "ArtifactKey=$artifactKey" `
+        --tags Application=api-server Environment=$environment Owner=mitigate CostAllocation=test-api-server `
+        --no-fail-on-empty-changeset
+}
+catch {
+    throw "CloudFormation deploy failed. Parameter values are omitted so secrets are not printed."
+}
 
 $apiUrl = (aws cloudformation describe-stacks --stack-name $stackName --region $region --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text).Trim()
 $table = (aws cloudformation describe-stacks --stack-name $stackName --region $region --query "Stacks[0].Outputs[?OutputKey=='TableName'].OutputValue" --output text).Trim()

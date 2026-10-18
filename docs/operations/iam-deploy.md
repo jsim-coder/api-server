@@ -22,6 +22,8 @@
     "dynamodb:UntagResource",
     "dynamodb:ListTagsOfResource",
     "dynamodb:PutItem",
+    "dynamodb:UpdateItem",
+    "dynamodb:DeleteItem",
     "dynamodb:BatchWriteItem",
     "dynamodb:Query",
     "dynamodb:GetItem"

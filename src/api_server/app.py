@@ -52,7 +52,7 @@ def create_app(settings: Settings | None = None, engine: MockEngine | None = Non
                 headers,
                 payload,
                 request.headers.get("content-type", ""),
-                https=request_is_https(headers),
+                https=request_is_https(headers) or mock.settings.hosted,
             )
             return _to_response(result)
         raw: Any = None

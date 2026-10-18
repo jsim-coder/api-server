@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import copy
+import hashlib
+import hmac
 import time
 from dataclasses import dataclass
 from typing import Any
 
-from api_server.fixtures import Fixture, FixtureStore, scalar_fields
+from api_server.captures import POST_GET_TEMPLATES
+from api_server.fixtures import Fixture, FixtureStore
+from api_server.matching import AmbiguousMatch
 from api_server.openapi_load import Operation, extract_path_params, load_specs, match_operation, operations_from_specs
+from api_server.runtime import create_order_from_fixture, run_id_from, title_key
 from api_server.settings import Settings
+
+COMPAT_PREFIXES = ("/service/au-api",)
 
 POST_TITLES = "/v3/api/national/titles"
 GET_TITLE = "/v3/api/national/titles/{orderId}"
@@ -59,18 +67,22 @@ class MockEngine:
         body: Any = None,
     ) -> MockResponse:
         path_only = path.split("?", 1)[0]
+        for prefix in COMPAT_PREFIXES:
+            if path_only == prefix or path_only.startswith(prefix + "/"):
+                path_only = path_only[len(prefix) :] or "/"
+                break
         if method.upper() == "GET" and path_only in {"/health", "/health/"}:
             return MockResponse(status=200, body={"status": "ok"}, headers=JSON_HEADERS)
 
         incoming = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
-        if self.settings.api_key:
+        if self.settings.hosted or self.settings.api_key:
             auth = incoming.get("authorization", "")
             presented = incoming.get("x-api-key") or ""
             if not presented and auth.lower().startswith("apikey "):
                 presented = auth[7:].strip()
             if not presented and auth.lower().startswith("bearer "):
                 presented = auth[7:].strip()
-            if presented != self.settings.api_key:
+            if not self.settings.api_key or not _secrets_equal(presented, self.settings.api_key):
                 return _error(401, "unauthorized", "Missing or invalid API key.")
 
         operation = match_operation(self.operations, method, path_only)
@@ -81,43 +93,101 @@ class MockEngine:
         incoming_query = dict(query or {})
         if "state" in incoming_query:
             incoming_query["state"] = incoming_query["state"].strip().upper()
-        fixture = self.store.get(
-            operation.method,
-            operation.path_template,
-            incoming_query,
-            path_params=path_params,
-            request=scalar_fields(body),
-        )
+        request_body = body if isinstance(body, dict) else {}
+        run_id = run_id_from(headers)
+        if operation.method.upper() == "GET" and path_params.get("orderId"):
+            simulated = self.store.get_order(run_id, str(path_params["orderId"]))
+            if simulated is not None:
+                body_out = simulated.get_body
+                if simulated.kind == "alert":
+                    _version, data = self.store.active_title_version(run_id, simulated.title_key)
+                    if data is not None:
+                        body_out = dict(body_out)
+                        body_out["data"] = data
+                response = MockResponse(status=200, body=body_out, headers=JSON_HEADERS)
+                return self._apply_title_latency(
+                    operation, {"orderId": simulated.order_id}, None, response, run_id=run_id
+                )
+        try:
+            fixture = self.store.get(
+                operation.method,
+                operation.path_template,
+                incoming_query,
+                path_params=path_params,
+                request=request_body,
+            )
+        except AmbiguousMatch:
+            return _error(409, "ambiguous_match", "More than one fixture matches this request.")
         if fixture is None:
             return _error(
                 501,
                 "no_fixture",
                 f"Operation {operation.operation_id} matches {operation.method} {operation.path_template} but no dummy response is loaded.",
             )
+        if operation.method.upper() == "POST" and operation.path_template in POST_GET_TEMPLATES:
+            get_template = POST_GET_TEMPLATES[operation.path_template][1]
+            captured_id = str((fixture.body or {}).get("orderId") or "") if isinstance(fixture.body, dict) else ""
+            get_fixture = (
+                self.store.get("GET", get_template, {}, path_params={"orderId": captured_id}) if captured_id else None
+            )
+            kind = "alert" if "titlealert" in operation.path_template else "search"
+            folio = str(request_body.get("titleReference") or "")
+            state = str(incoming_query.get("state") or "")
+            key = title_key(state, folio)
+            version, data = self.store.active_title_version(run_id, key)
+            if data is None and get_fixture and isinstance(get_fixture.body, dict):
+                data = copy.deepcopy(get_fixture.body.get("data"))
+                if data is not None:
+                    self.store.put_title_version(run_id, key, 1, data)
+                    version = 1
+            order = create_order_from_fixture(
+                run_id=run_id,
+                fixture=fixture,
+                request=request_body,
+                query=incoming_query,
+                get_fixture=get_fixture,
+                active_version=version,
+                active_data=data if kind == "search" else None,
+                kind=kind,
+                get_template=get_template,
+            )
+            self.store.save_order(order)
+            response = MockResponse(status=fixture.status, body=order.post_body, headers=JSON_HEADERS)
+            return self._apply_title_latency(
+                operation, {"orderId": order.order_id}, fixture, response, run_id=run_id
+            )
         response = MockResponse(status=fixture.status, body=fixture.body, headers=JSON_HEADERS)
-        return self._apply_title_latency(operation, path_params, fixture, response)
+        return self._apply_title_latency(operation, path_params, fixture, response, run_id=run_id)
 
     def _apply_title_latency(
         self,
         operation: Operation,
         path_params: dict[str, str],
-        fixture: Fixture,
+        fixture: Fixture | None,
         response: MockResponse,
+        *,
+        run_id: str,
     ) -> MockResponse:
-        if fixture.status != 200:
+        if fixture is not None and fixture.status != 200:
+            return response
+        if response.status != 200:
             return response
         if operation.path_template not in LATENCY_POST and operation.path_template not in LATENCY_GET:
             return response
         delay_seconds, min_gets = self.store.get_title_timing()
         if delay_seconds <= 0 and min_gets <= 0:
             return response
-        body = fixture.body if isinstance(fixture.body, dict) else {}
+        body = response.body if isinstance(response.body, dict) else {}
+        if not body and fixture is not None and isinstance(fixture.body, dict):
+            body = fixture.body
         order_id = str(path_params.get("orderId") or body.get("orderId") or "").strip()
         if not order_id:
             return response
         now = time.time()
         increment_get = operation.method.upper() == "GET"
-        started_at, get_count = self.store.touch_title_order(order_id, now=now, increment_get=increment_get)
+        started_at, get_count = self.store.touch_title_order(
+            f"{run_id}:{order_id}", now=now, increment_get=increment_get
+        )
         if operation.method.upper() == "POST":
             return MockResponse(status=200, body=_incomplete_title(body, "Pending"), headers=JSON_HEADERS)
         ready = (now - started_at) >= delay_seconds and get_count >= min_gets
@@ -141,3 +211,7 @@ def _incomplete_title(source: dict[str, Any], status: str) -> dict[str, Any]:
         "clientReference": source.get("clientReference"),
         "orderStatus": status,
     }
+
+
+def _secrets_equal(left: str, right: str) -> bool:
+    return hmac.compare_digest(hashlib.sha256(left.encode()).digest(), hashlib.sha256(right.encode()).digest())

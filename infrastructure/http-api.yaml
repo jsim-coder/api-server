@@ -25,6 +25,14 @@ Parameters:
     Type: String
   ArtifactKey:
     Type: String
+  WebhookSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+  WebhookAllowlist:
+    Type: String
+    Default: ""
+    Description: Comma-separated HTTPS callback hostnames permitted on the hosted mock.
 
 Resources:
   FixtureTable:
@@ -42,6 +50,9 @@ Resources:
           KeyType: HASH
         - AttributeName: sk
           KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
       Tags:
         - Key: Application
           Value: api-server
@@ -84,6 +95,7 @@ Resources:
                 Action:
                   - dynamodb:GetItem
                   - dynamodb:PutItem
+                  - dynamodb:UpdateItem
                   - dynamodb:DeleteItem
                   - dynamodb:Query
                   - dynamodb:BatchWriteItem
@@ -94,8 +106,15 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  MockLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/api-server-${Environment}-mock"
+      RetentionInDays: 14
+
   MockFunction:
     Type: AWS::Lambda::Function
+    DependsOn: MockLogGroup
     Properties:
       FunctionName: !Sub "api-server-${Environment}-mock"
       Runtime: python3.12
@@ -105,6 +124,7 @@ Resources:
       Role: !GetAtt MockRole.Arn
       Timeout: 10
       MemorySize: 256
+      ReservedConcurrentExecutions: 5
       Code:
         S3Bucket: !Ref ArtifactBucket
         S3Key: !Ref ArtifactKey
@@ -116,6 +136,9 @@ Resources:
           API_SERVER_KEY: !Ref ApiKey
           API_SERVER_ADMIN_PASSWORD: !Ref AdminPassword
           API_SERVER_ADMIN_SESSION_SECRET: !Ref AdminSessionSecret
+          API_SERVER_HOSTED: "true"
+          API_SERVER_WEBHOOK_SECRET: !Ref WebhookSecret
+          API_SERVER_WEBHOOK_ALLOWLIST: !Ref WebhookAllowlist
           # AWS_REGION is reserved. Lambda sets it to the function region.
       Tags:
         - Key: Application
@@ -146,6 +169,8 @@ Resources:
           - content-type
           - x-api-key
           - authorization
+          - x-api-server-run
+          - x-mitigate-signature
         MaxAge: 3600
       Tags:
         Application: api-server
@@ -173,6 +198,9 @@ Resources:
       ApiId: !Ref HttpApi
       StageName: $default
       AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
 
   MockInvokePermission:
     Type: AWS::Lambda::Permission

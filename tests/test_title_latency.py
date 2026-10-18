@@ -36,7 +36,8 @@ def test_zero_timing_post_is_pending_and_get_completes(settings, store) -> None:
     assert created.status_code == 200
     assert created.json()["status"] == "Pending"
     assert created.json()["data"] is None
-    fetched = client.get("/v3/api/national/titles/2448718")
+    order_id = str(created.json()["orderId"])
+    fetched = client.get(f"/v3/api/national/titles/{order_id}")
     assert fetched.json()["status"] == "Complete"
     assert fetched.json()["data"]["titleReference"] == "3/SP3434"
 
