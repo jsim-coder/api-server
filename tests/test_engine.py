@@ -286,6 +286,42 @@ def test_infotrack_template_has_ten_samples_per_call() -> None:
         assert len(keys) == len(set(keys))
 
 
+def test_title_pdf_is_served(tmp_path, store) -> None:
+    from api_server.app import create_app
+    from api_server.engine import MockEngine
+    from api_server.openapi_load import Operation
+    from fastapi.testclient import TestClient
+
+    files = tmp_path / "title-files"
+    files.mkdir()
+    files.joinpath("2448722.pdf").write_bytes(b"%PDF-1.4 fixture")
+    settings = Settings(
+        openapi_dir=tmp_path,
+        store="memory",
+        store_path=tmp_path / "store.json",
+        table_name="",
+        api_key="",
+        aws_region="ap-southeast-2",
+        title_files_dir=files,
+    )
+    engine = MockEngine(
+        settings,
+        store,
+        operations=[
+            Operation(
+                spec_name="lto",
+                method="GET",
+                path_template="/v3/api/files/{orderId}",
+                operation_id="downloadFiles",
+                spec={},
+            )
+        ],
+    )
+    response = TestClient(create_app(settings=settings, engine=engine)).get("/v3/api/files/2448722")
+    assert response.status_code == 200
+    assert response.content[:4] == b"%PDF"
+
+
 def test_lambda_handler_health(monkeypatch, repo_tests) -> None:
     monkeypatch.setenv("API_SERVER_STORE", "file")
     monkeypatch.setenv("API_SERVER_STORE_PATH", str(repo_tests / "does-not-need-to-exist.json"))

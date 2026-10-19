@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from api_server.captures import POST_GET_TEMPLATES
@@ -18,6 +19,7 @@ COMPAT_PREFIXES = ("/service/au-api",)
 
 POST_TITLES = "/v3/api/national/titles"
 GET_TITLE = "/v3/api/national/titles/{orderId}"
+GET_FILE = "/v3/api/files/{orderId}"
 LATENCY_POST = {
     POST_TITLES,
     "/v3/api/national/titles/address",
@@ -84,6 +86,9 @@ class MockEngine:
                 presented = auth[7:].strip()
             if not self.settings.api_key or not _secrets_equal(presented, self.settings.api_key):
                 return _error(401, "unauthorized", "Missing or invalid API key.")
+
+        if method.upper() == "GET" and "/v3/api/files/" in path_only:
+            return self._title_file_response(path_only.rstrip("/").rsplit("/", 1)[-1])
 
         operation = match_operation(self.operations, method, path_only)
         if operation is None:
@@ -194,6 +199,27 @@ class MockEngine:
         if ready:
             return response
         return MockResponse(status=200, body=_incomplete_title(body, "Waiting"), headers=JSON_HEADERS)
+
+    def _title_file_response(self, order_id: str) -> MockResponse:
+        token = str(order_id or "").strip()
+        if not token:
+            return _error(400, "bad_request", "orderId is required.")
+        folder = Path(self.settings.title_files_dir)
+        path = folder / f"{token}.pdf"
+        if not path.is_file():
+            matches = sorted(folder.glob(f"*{token}*.pdf")) if folder.is_dir() else []
+            path = matches[0] if matches else path
+        if not path.is_file():
+            return _error(404, "not_found", "No title file is loaded for that order.")
+        return MockResponse(
+            status=200,
+            body=path.read_bytes(),
+            headers={
+                "content-type": "application/pdf",
+                "content-disposition": f'inline; filename="{path.name}"',
+            },
+            raw=True,
+        )
 
 
 def _incomplete_title(source: dict[str, Any], status: str) -> dict[str, Any]:

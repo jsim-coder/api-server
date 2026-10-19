@@ -126,6 +126,7 @@ Resources:
           API_SERVER_STORE: dynamodb
           API_SERVER_TABLE: !Ref FixtureTable
           API_SERVER_OPENAPI_DIR: /var/task/openapi
+          API_SERVER_TITLE_FILES: /var/task/fixtures/title-files
           API_SERVER_KEY: !Ref ApiKey
           API_SERVER_ADMIN_PASSWORD: !Ref AdminPassword
           API_SERVER_ADMIN_SESSION_SECRET: !Ref AdminSessionSecret

@@ -22,6 +22,7 @@ class Settings:
     hosted: bool = False
     webhook_secret: str = ""
     webhook_allowlist: tuple[str, ...] = ()
+    title_files_dir: Path = Path("fixtures/title-files")
 
 
 def load_settings(environ: dict[str, str] | None = None, *, root: Path | None = None) -> Settings:
@@ -58,4 +59,5 @@ def load_settings(environ: dict[str, str] | None = None, *, root: Path | None = 
         hosted=hosted,
         webhook_secret=(env.get("API_SERVER_WEBHOOK_SECRET") or "").strip(),
         webhook_allowlist=allowlist,
+        title_files_dir=Path(env.get("API_SERVER_TITLE_FILES", str(base / "fixtures" / "title-files"))),
     )

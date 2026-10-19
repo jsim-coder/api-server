@@ -84,8 +84,16 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
 
 
 def _gateway_response(result: MockResponse) -> dict[str, Any]:
-    body = result.body if result.raw and isinstance(result.body, str) else json.dumps(result.body)
-    response: dict[str, Any] = {"statusCode": result.status, "headers": result.headers, "body": body}
+    if result.raw and isinstance(result.body, (bytes, bytearray)):
+        response: dict[str, Any] = {
+            "statusCode": result.status,
+            "headers": result.headers,
+            "body": base64.b64encode(bytes(result.body)).decode("ascii"),
+            "isBase64Encoded": True,
+        }
+    else:
+        body = result.body if result.raw and isinstance(result.body, str) else json.dumps(result.body)
+        response = {"statusCode": result.status, "headers": result.headers, "body": body}
     if result.cookies:
         response["cookies"] = list(result.cookies)
     return response

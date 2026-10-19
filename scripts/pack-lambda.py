@@ -70,6 +70,10 @@ def pack_lambda(root: Path, dest: Path) -> Path:
             archive.write(path, Path("api_server") / path.relative_to(src))
         for path in specs:
             archive.write(path, Path("openapi") / path.name)
+        files_dir = root / "fixtures" / "title-files"
+        if files_dir.is_dir():
+            for path in files_dir.glob("*.pdf"):
+                archive.write(path, Path("fixtures") / "title-files" / path.name)
         for path in stage.rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
                 archive.write(path, path.relative_to(stage).as_posix())
