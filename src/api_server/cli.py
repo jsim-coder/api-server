@@ -8,6 +8,7 @@ from api_server.captures import captures_dir
 from api_server.csv_templates import load_csv_into_store, write_generated_files
 from api_server.fixtures import build_store
 from api_server.settings import load_settings, repo_root
+from api_server.title_files import load_title_files_into_store
 
 
 def generate_template_main(argv: list[str] | None = None) -> None:
@@ -64,3 +65,24 @@ def load_catalogue_main(argv: list[str] | None = None) -> None:
     folder = captures_dir()
     count = load_catalogue_into_store(store)
     print(f"Loaded {count} capture fixture(s) from {folder} into {settings.store}.")
+
+
+def load_title_files_main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Load captured title-search PDFs into the fixture store.")
+    parser.add_argument(
+        "folder",
+        nargs="?",
+        default="",
+        help="Optional PDF folder. Default is fixtures/title-files.",
+    )
+    args = parser.parse_args(argv)
+    settings = load_settings()
+    store = build_store(
+        kind=settings.store,
+        path=settings.store_path,
+        table_name=settings.table_name,
+        region=settings.aws_region,
+    )
+    folder = Path(args.folder) if args.folder else settings.title_files_dir
+    count = load_title_files_into_store(store, folder)
+    print(f"Loaded {count} title file(s) from {folder} into {settings.store}.")

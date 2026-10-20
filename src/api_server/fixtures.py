@@ -163,6 +163,14 @@ class FixtureStore:
     def list_events(self, run_id: str) -> list[dict[str, Any]]:
         return []
 
+    def put_provider_file(
+        self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()
+    ) -> None:
+        return None
+
+    def get_provider_file(self, file_id: str) -> tuple[str, bytes] | None:
+        return None
+
 
 class MemoryStore(FixtureStore):
     def __init__(self) -> None:
@@ -177,6 +185,8 @@ class MemoryStore(FixtureStore):
         self._title_versions: dict[str, dict[int, Any]] = {}
         self._active_versions: dict[str, int] = {}
         self._events: list[dict[str, Any]] = []
+        self._provider_files: dict[str, tuple[str, bytes]] = {}
+        self._provider_aliases: dict[str, str] = {}
 
     def list_interests(self) -> list[str]:
         return list(self._interests)
@@ -243,6 +253,32 @@ class MemoryStore(FixtureStore):
 
     def list_events(self, run_id: str) -> list[dict[str, Any]]:
         return [item for item in self._events if item.get("run_id") == run_id]
+
+    def put_provider_file(
+        self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()
+    ) -> None:
+        token = str(file_id or "").strip()
+        body = bytes(content or b"")
+        if not token or not body:
+            return
+        name = str(filename or f"{token}.pdf").strip() or f"{token}.pdf"
+        self._provider_files[token] = (name, body)
+        for alias in aliases:
+            key = str(alias or "").strip()
+            if key and key != token:
+                self._provider_aliases[key] = token
+
+    def get_provider_file(self, file_id: str) -> tuple[str, bytes] | None:
+        token = str(file_id or "").strip()
+        if not token:
+            return None
+        found = self._provider_files.get(token)
+        if found is None:
+            target = self._provider_aliases.get(token)
+            found = self._provider_files.get(target) if target else None
+        if found is None:
+            return None
+        return found[0], bytes(found[1])
 
     def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
         return list(self._rows.get(route_key(method, path_template), []))
@@ -629,6 +665,75 @@ class DynamoDbStore(FixtureStore):
                 "expires_at": ttl_epoch(),
             }
         )
+
+    def put_provider_file(
+        self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()
+    ) -> None:
+        from boto3.dynamodb.types import Binary
+
+        token = str(file_id or "").strip()
+        body = bytes(content or b"")
+        if not token or not body:
+            return
+        name = str(filename or f"{token}.pdf").strip() or f"{token}.pdf"
+        size = 300_000
+        parts = [body[index : index + size] for index in range(0, len(body), size)]
+        self.table.put_item(
+            Item={
+                "pk": f"FILE#{token}",
+                "sk": "META",
+                "filename": name,
+                "part_count": len(parts),
+            }
+        )
+        for index, chunk in enumerate(parts, start=1):
+            self.table.put_item(
+                Item={
+                    "pk": f"FILE#{token}",
+                    "sk": f"PART#{index}",
+                    "part": index,
+                    "body": Binary(chunk),
+                }
+            )
+        for alias in aliases:
+            key = str(alias or "").strip()
+            if key and key != token:
+                self.table.put_item(Item={"pk": f"FILE#{key}", "sk": "ALIAS", "target": token})
+
+    def get_provider_file(self, file_id: str) -> tuple[str, bytes] | None:
+        token = str(file_id or "").strip()
+        if not token:
+            return None
+        item = self.table.get_item(Key={"pk": f"FILE#{token}", "sk": "META"}).get("Item") or {}
+        if not item:
+            alias = self.table.get_item(Key={"pk": f"FILE#{token}", "sk": "ALIAS"}).get("Item") or {}
+            target = str(alias.get("target") or "").strip()
+            if not target:
+                return None
+            return self.get_provider_file(target)
+        name = str(item.get("filename") or f"{token}.pdf")
+        chunks: list[tuple[int, bytes]] = []
+        query_kwargs: dict[str, Any] = {
+            "KeyConditionExpression": Key("pk").eq(f"FILE#{token}") & Key("sk").begins_with("PART#"),
+        }
+        while True:
+            response = self.table.query(**query_kwargs)
+            for row in response.get("Items") or []:
+                payload = row.get("body")
+                if isinstance(payload, (bytes, bytearray)):
+                    body = bytes(payload)
+                else:
+                    body = bytes(getattr(payload, "value", b"") or b"")
+                chunks.append((_as_int(row.get("part"), 0), body))
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                break
+            query_kwargs["ExclusiveStartKey"] = last_key
+        chunks.sort(key=lambda row: row[0])
+        content = b"".join(part for _index, part in chunks)
+        if not content:
+            return None
+        return name, content
 
 
 def _as_int(value: Any, default: int = 0) -> int:

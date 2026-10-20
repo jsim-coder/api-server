@@ -204,22 +204,31 @@ class MockEngine:
         token = str(order_id or "").strip()
         if not token:
             return _error(400, "bad_request", "orderId is required.")
-        folder = Path(self.settings.title_files_dir)
-        path = folder / f"{token}.pdf"
-        if not path.is_file():
-            matches = sorted(folder.glob(f"*{token}*.pdf")) if folder.is_dir() else []
-            path = matches[0] if matches else path
-        if not path.is_file():
+        name, body = self._load_title_file(token)
+        if not body:
             return _error(404, "not_found", "No title file is loaded for that order.")
         return MockResponse(
             status=200,
-            body=path.read_bytes(),
+            body=body,
             headers={
                 "content-type": "application/pdf",
-                "content-disposition": f'inline; filename="{path.name}"',
+                "content-disposition": f'inline; filename="{name}"',
             },
             raw=True,
         )
+
+    def _load_title_file(self, token: str) -> tuple[str, bytes]:
+        folder = Path(self.settings.title_files_dir)
+        path = folder / f"{token}.pdf"
+        if not path.is_file() and folder.is_dir():
+            matches = sorted(folder.glob(f"*{token}*.pdf"))
+            path = matches[0] if matches else path
+        if path.is_file():
+            return path.name, path.read_bytes()
+        found = self.store.get_provider_file(token)
+        if found is None:
+            return f"{token}.pdf", b""
+        return found
 
 
 def _incomplete_title(source: dict[str, Any], status: str) -> dict[str, Any]:

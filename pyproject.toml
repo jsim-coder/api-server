@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "api-server"
-version = "0.2.1"
+version = "0.3.0"
 description = "Serverless OpenAPI mock server for Mitigate integration tests"
 requires-python = ">=3.11"
 dependencies = [
@@ -24,6 +24,7 @@ dev = [
 api-server-generate-template = "api_server.cli:generate_template_main"
 api-server-load-fixtures = "api_server.cli:load_fixtures_main"
 api-server-load-catalogue = "api_server.cli:load_catalogue_main"
+api-server-load-title-files = "api_server.cli:load_title_files_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -43,6 +43,14 @@ powershell -ExecutionPolicy Bypass -File scripts/load-catalogue.ps1
 
 That writes capture fixtures to the on-demand DynamoDB table and replaces the old dummy title rows. Do not commit the capture files.
 
+Title-search PDFs live in `fixtures/title-files/{fileId}.pdf`. Local GETs `/v3/api/files/{fileId}` read the disk. Hosted Test serves the same bytes from Dynamo after:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/load-title-files.ps1
+```
+
+The path id in `fileUrl` is the file id. POST `orderId` values from the download plan are stored as aliases.
+
 ## AWS
 
 HTTP API (not a custom domain). One Lambda. One on-demand DynamoDB table. Tear down when idle:
@@ -71,6 +79,7 @@ The admin portal is `/admin` on the API base URL. Sign in as `admin`. Set `API_S
 | `src/api_server/` | Route matching, fixtures, local app, Lambda handler |
 | `fixtures/templates/` | Generated CSV dummy rows |
 | `fixtures/guides/` | Plain-English call guides |
+| `fixtures/title-files/` | Captured title-search PDFs for `GET /v3/api/files/{fileId}` |
 | `infrastructure/http-api.yaml` | HTTP API, Lambda, DynamoDB |
 | `scripts/` | Local run, CSV tools, deploy, destroy |
 
