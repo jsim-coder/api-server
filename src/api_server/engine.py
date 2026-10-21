@@ -12,7 +12,14 @@ from api_server.captures import POST_GET_TEMPLATES
 from api_server.fixtures import Fixture, FixtureStore
 from api_server.matching import AmbiguousMatch
 from api_server.openapi_load import Operation, extract_path_params, load_specs, match_operation, operations_from_specs
-from api_server.runtime import create_order_from_fixture, run_id_from, title_key
+from api_server.runtime import (
+    alert_response_data,
+    create_order_from_fixture,
+    run_id_from,
+    title_key,
+    with_alert_change,
+)
+from api_server.session import classify_interaction, should_record_interaction, utc_now
 from api_server.settings import Settings
 
 COMPAT_PREFIXES = ("/service/au-api",)
@@ -103,12 +110,24 @@ class MockEngine:
         if operation.method.upper() == "GET" and path_params.get("orderId"):
             simulated = self.store.get_order(run_id, str(path_params["orderId"]))
             if simulated is not None:
-                body_out = simulated.get_body
-                if simulated.kind == "alert":
-                    _version, data = self.store.active_title_version(run_id, simulated.title_key)
-                    if data is not None:
-                        body_out = dict(body_out)
-                        body_out["data"] = data
+                body_out = dict(simulated.get_body) if isinstance(simulated.get_body, dict) else simulated.get_body
+                if simulated.kind == "alert" and isinstance(body_out, dict):
+                    version, data = self.store.active_title_version(run_id, simulated.title_key)
+                    alert_data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
+                    if not alert_data:
+                        folio = simulated.title_key.split("#", 1)[-1]
+                        alert_data = alert_response_data(folio, "ThreeMonth")
+                    if data is not None and int(version or 0) > int(simulated.pinned_version or 0):
+                        owner = str(data.get("owner") or data.get("titleReference") or "title").strip()
+                        alert_data = with_alert_change(
+                            alert_data,
+                            description=f"Title change detected ({owner})",
+                            identifier=str(version),
+                        )
+                    body_out = dict(body_out)
+                    body_out["data"] = alert_data
+                    body_out.setdefault("status", "Complete")
+                    body_out.setdefault("statusMessage", "Complete")
                 response = MockResponse(status=200, body=body_out, headers=JSON_HEADERS)
                 return self._apply_title_latency(
                     operation, {"orderId": simulated.order_id}, None, response, run_id=run_id
@@ -123,6 +142,15 @@ class MockEngine:
             )
         except AmbiguousMatch:
             return _error(409, "ambiguous_match", "More than one fixture matches this request.")
+        if fixture is None and operation.method.upper() == "POST" and operation.path_template == "/v3/api/national/titles/titlealert":
+            fixture = Fixture(
+                method="POST",
+                path_template=operation.path_template,
+                status=200,
+                body={"status": "Pending", "clientReference": str(request_body.get("clientReference") or "")},
+                query=incoming_query,
+                scenario="synthetic-alert",
+            )
         if fixture is None:
             return _error(
                 501,
@@ -188,6 +216,9 @@ class MockEngine:
         order_id = str(path_params.get("orderId") or body.get("orderId") or "").strip()
         if not order_id:
             return response
+        simulated = self.store.get_order(run_id, order_id)
+        if simulated is not None and getattr(simulated, "skip_latency", False):
+            return response
         now = time.time()
         increment_get = operation.method.upper() == "GET"
         started_at, get_count = self.store.touch_title_order(
@@ -199,6 +230,52 @@ class MockEngine:
         if ready:
             return response
         return MockResponse(status=200, body=_incomplete_title(body, "Waiting"), headers=JSON_HEADERS)
+
+    def record_client_call(
+        self,
+        method: str,
+        path: str,
+        *,
+        query: dict[str, str] | None,
+        headers: dict[str, str] | None,
+        body: Any,
+        response: MockResponse,
+    ) -> None:
+        run_id = run_id_from(headers)
+        session = self.store.get_session(run_id)
+        if not session.get("enabled"):
+            return
+        if not should_record_interaction(method, path, response.body):
+            return
+        request_body = body if isinstance(body, dict) else {}
+        response_body = response.body if isinstance(response.body, dict) else {}
+        order_id = str(
+            response_body.get("orderId")
+            or (path.rsplit("/", 1)[-1] if "/v3/api/" in path else "")
+            or ""
+        )
+        folio = str(request_body.get("titleReference") or response_body.get("titleReference") or "")
+        if not folio and isinstance(response_body.get("data"), dict):
+            folio = str(response_body["data"].get("titleReference") or "")
+        state = str((query or {}).get("state") or "")
+        self.store.save_event(
+            run_id,
+            {
+                "event_id": str(hashlib.sha256(f"{run_id}:{time.time()}:{path}:{order_id}".encode()).hexdigest()[:16]),
+                "kind": "client",
+                "interaction": classify_interaction(method, path),
+                "at": utc_now(),
+                "method": method.upper(),
+                "path": path.split("?", 1)[0],
+                "status_code": response.status,
+                "order_status": str(response_body.get("status") or response_body.get("orderStatus") or ""),
+                "order_id": order_id,
+                "client_reference": str(
+                    request_body.get("clientReference") or response_body.get("clientReference") or ""
+                ),
+                "title_key": title_key(state, folio) if folio else "",
+            },
+        )
 
     def _title_file_response(self, order_id: str) -> MockResponse:
         token = str(order_id or "").strip()

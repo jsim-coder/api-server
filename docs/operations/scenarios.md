@@ -10,6 +10,10 @@ A **title alert** GET returns the active version for the run so Mitigate can see
 
 ## Operator flow
 
+Prefer `/admin/test` (InfoTrack Test) for the usual path: start a session (copies catalogue titles), register an alert from Mitigate, trigger a field change (mortgages, interests, caveats, or unregistered dealings), and send the webhook. See [infotrack-test.md](infotrack-test.md).
+
+The JSON paste path remains:
+
 1. Mitigate searches and retrieves version 1.
 2. Mitigate registers a title alert.
 3. Open `/admin/scenario`, enter state and title reference, paste version 2 `data` JSON.

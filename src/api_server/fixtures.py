@@ -163,6 +163,21 @@ class FixtureStore:
     def list_events(self, run_id: str) -> list[dict[str, Any]]:
         return []
 
+    def get_session(self, run_id: str) -> dict[str, Any]:
+        return {}
+
+    def save_session(self, run_id: str, session: dict[str, Any]) -> None:
+        return None
+
+    def list_reference_titles(self, run_id: str) -> dict[str, Any]:
+        return {}
+
+    def save_reference_titles(self, run_id: str, titles: dict[str, Any]) -> None:
+        return None
+
+    def clear_runtime(self, run_id: str) -> None:
+        return None
+
     def put_provider_file(
         self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()
     ) -> None:
@@ -187,6 +202,8 @@ class MemoryStore(FixtureStore):
         self._events: list[dict[str, Any]] = []
         self._provider_files: dict[str, tuple[str, bytes]] = {}
         self._provider_aliases: dict[str, str] = {}
+        self._sessions: dict[str, dict[str, Any]] = {}
+        self._reference: dict[str, dict[str, Any]] = {}
 
     def list_interests(self) -> list[str]:
         return list(self._interests)
@@ -250,9 +267,31 @@ class MemoryStore(FixtureStore):
         item = dict(event)
         item["run_id"] = run_id
         self._events.append(item)
+        if len(self._events) > 500:
+            self._events = self._events[-400:]
 
     def list_events(self, run_id: str) -> list[dict[str, Any]]:
         return [item for item in self._events if item.get("run_id") == run_id]
+
+    def get_session(self, run_id: str) -> dict[str, Any]:
+        return dict(self._sessions.get(run_id) or {})
+
+    def save_session(self, run_id: str, session: dict[str, Any]) -> None:
+        self._sessions[run_id] = dict(session)
+
+    def list_reference_titles(self, run_id: str) -> dict[str, Any]:
+        return dict(self._reference.get(run_id) or {})
+
+    def save_reference_titles(self, run_id: str, titles: dict[str, Any]) -> None:
+        self._reference[run_id] = dict(titles)
+
+    def clear_runtime(self, run_id: str) -> None:
+        prefix = f"{run_id}:"
+        self._orders = {key: value for key, value in self._orders.items() if not key.startswith(prefix)}
+        self._title_versions = {key: value for key, value in self._title_versions.items() if not key.startswith(prefix)}
+        self._active_versions = {key: value for key, value in self._active_versions.items() if not key.startswith(prefix)}
+        self._events = [item for item in self._events if item.get("run_id") != run_id]
+        self._title_clocks = {key: value for key, value in self._title_clocks.items() if not key.startswith(prefix)}
 
     def put_provider_file(
         self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()
@@ -369,6 +408,20 @@ class FileStore(MemoryStore):
                 events = runtime.get("events")
                 if isinstance(events, list):
                     self._events = [item for item in events if isinstance(item, dict)]
+                sessions = runtime.get("sessions")
+                if isinstance(sessions, dict):
+                    self._sessions = {
+                        str(run_id): dict(payload)
+                        for run_id, payload in sessions.items()
+                        if isinstance(payload, dict)
+                    }
+                reference = runtime.get("reference")
+                if isinstance(reference, dict):
+                    loaded_ref: dict[str, dict[str, Any]] = {}
+                    for run_id, titles in reference.items():
+                        if isinstance(titles, dict):
+                            loaded_ref[str(run_id)] = dict(titles)
+                    self._reference = loaded_ref
         for key, rows in payload.items():
             if key.startswith("__") or not isinstance(rows, list):
                 continue
@@ -424,6 +477,18 @@ class FileStore(MemoryStore):
         super().save_event(run_id, event)
         self._write()
 
+    def save_session(self, run_id: str, session: dict[str, Any]) -> None:
+        super().save_session(run_id, session)
+        self._write()
+
+    def save_reference_titles(self, run_id: str, titles: dict[str, Any]) -> None:
+        super().save_reference_titles(run_id, titles)
+        self._write()
+
+    def clear_runtime(self, run_id: str) -> None:
+        super().clear_runtime(run_id)
+        self._write()
+
     def _write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         dumped: dict[str, Any] = {}
@@ -449,6 +514,8 @@ class FileStore(MemoryStore):
                 "titles": self._title_versions,
                 "active": self._active_versions,
                 "events": self._events,
+                "sessions": self._sessions,
+                "reference": self._reference,
             },
         }
         self.path.write_text(json.dumps(dumped, indent=2), encoding="utf-8")
@@ -665,6 +732,88 @@ class DynamoDbStore(FixtureStore):
                 "expires_at": ttl_epoch(),
             }
         )
+
+    def list_events(self, run_id: str) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        for item in self._query_pk(f"RUN#{run_id}", "EVENT#"):
+            raw = item.get("body_json")
+            if not raw:
+                continue
+            payload = json.loads(raw)
+            if isinstance(payload, dict):
+                events.append(payload)
+        return events
+
+    def get_session(self, run_id: str) -> dict[str, Any]:
+        item = self.table.get_item(Key={"pk": f"RUN#{run_id}", "sk": "SESSION"}).get("Item") or {}
+        raw = item.get("body_json")
+        if not raw:
+            return {}
+        payload = json.loads(raw)
+        return payload if isinstance(payload, dict) else {}
+
+    def save_session(self, run_id: str, session: dict[str, Any]) -> None:
+        from api_server.runtime import ttl_epoch
+
+        self.table.put_item(
+            Item={
+                "pk": f"RUN#{run_id}",
+                "sk": "SESSION",
+                "body_json": json.dumps(session),
+                "expires_at": ttl_epoch(),
+            }
+        )
+
+    def list_reference_titles(self, run_id: str) -> dict[str, Any]:
+        titles: dict[str, Any] = {}
+        for item in self._query_pk(f"RUN#{run_id}", "REF#"):
+            key = str(item.get("sk") or "").removeprefix("REF#")
+            raw = item.get("body_json")
+            if not key or not raw:
+                continue
+            titles[key] = json.loads(raw)
+        return titles
+
+    def save_reference_titles(self, run_id: str, titles: dict[str, Any]) -> None:
+        from api_server.runtime import ttl_epoch
+
+        ttl = ttl_epoch()
+        for item in self._query_pk(f"RUN#{run_id}", "REF#"):
+            self.table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+        for key, data in titles.items():
+            self.table.put_item(
+                Item={
+                    "pk": f"RUN#{run_id}",
+                    "sk": f"REF#{key}",
+                    "body_json": json.dumps(data),
+                    "expires_at": ttl,
+                }
+            )
+
+    def clear_runtime(self, run_id: str) -> None:
+        for item in self._query_pk(f"RUN#{run_id}"):
+            sort_key = str(item.get("sk") or "")
+            if sort_key in {"SESSION"} or sort_key.startswith("REF#"):
+                continue
+            self.table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+        for item in self._query_pk("TITLE#clock", f"{run_id}:"):
+            self.table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+
+    def _query_pk(self, pk: str, sk_prefix: str | None = None) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        if sk_prefix:
+            condition = Key("pk").eq(pk) & Key("sk").begins_with(sk_prefix)
+        else:
+            condition = Key("pk").eq(pk)
+        query_kwargs: dict[str, Any] = {"KeyConditionExpression": condition}
+        while True:
+            response = self.table.query(**query_kwargs)
+            items.extend(response.get("Items") or [])
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                break
+            query_kwargs["ExclusiveStartKey"] = last_key
+        return items
 
     def put_provider_file(
         self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()

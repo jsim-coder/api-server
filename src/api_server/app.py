@@ -64,6 +64,7 @@ def create_app(settings: Settings | None = None, engine: MockEngine | None = Non
                 payload = await request.body()
                 raw = payload.decode("utf-8", errors="replace") if payload else None
         result = mock.dispatch(request.method, path, query=query, headers=headers, body=raw)
+        mock.record_client_call(request.method, path, query=query, headers=headers, body=raw, response=result)
         return _to_response(result)
 
     return application

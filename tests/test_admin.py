@@ -458,7 +458,8 @@ def test_webhook_sits_between_the_route_lists_and_sends_the_payload(settings, st
     assert denied.status_code == 303
     token = _sign_in(client)
     routes = client.get("/admin")
-    assert routes.text.index("APIs of interest") < routes.text.index("Webhook") < routes.text.index("All APIs")
+    main = routes.text.split("<main>", 1)[-1]
+    assert main.index("APIs of interest") < main.index("Webhook") < main.index("All APIs")
     saved = client.post(
         "/admin/webhook",
         data={"token": token, "action": "save", "url": "https://callback.test/notify", "payload": '{"orderId": "1"}'},

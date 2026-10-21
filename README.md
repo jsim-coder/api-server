@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/load-fixtures.ps1 fixtures/temp
 
 Each operation has 10 sample rows and one fallback row (`scenario` `default`). A call matches a row when every nested value in `path_params`, `query`, and `request` is satisfied by the call. `clientReference` is ignored. The row with the most constraints wins; a tie is HTTP 409. An empty request is a wildcard. Use the same CSV for DynamoDB by setting `API_SERVER_STORE=dynamodb` before `load-fixtures`.
 
-National title, address, owner, lot/plan, and document routes load from gitignored staging captures in `openapi/infotrack-data/`, not from generated CSV. Captured bodies are templates: POST returns a **new** order id and the caller’s `clientReference`. GET of that simulated id returns the pinned snapshot (search) or the active title version (alert). Unknown requests are `501`. Set **Title order latency** on `/admin` if GET should stay `Waiting` for extra seconds or polls. Use `/admin/scenario` to activate version 2 and queue a notification. Send `x-api-server-run` to isolate concurrent tests. See [support matrix](docs/operations/support-matrix.md), [URLs and auth](docs/operations/url-and-auth.md), and [scenarios](docs/operations/scenarios.md).
+National title, address, owner, lot/plan, and document routes load from gitignored staging captures in `openapi/infotrack-data/`, not from generated CSV. Captured bodies are templates: POST returns a **new** order id and the caller’s `clientReference`. GET of a search id returns the pinned snapshot. GET of a titlealert id returns a `TitleAlertResponse` (`startDate`, `endDate`, `changes`). A later title version is added as a change row, not as a search payload. `POST /v3/api/national/titles/titlealert` still succeeds without a capture fixture. Unknown other requests are `501`. Set **Title order latency** on `/admin` if GET should stay `Waiting` for extra seconds or polls. Use **InfoTrack Test** (`/admin/test`) to copy catalogue data into a long-lived session, watch client calls, mutate a registered-alert title, and send the webhook. `/admin/scenario` still accepts pasted version-2 JSON. Send `x-api-server-run` to isolate concurrent tests. See [support matrix](docs/operations/support-matrix.md), [URLs and auth](docs/operations/url-and-auth.md), [InfoTrack Test](docs/operations/infotrack-test.md), and [scenarios](docs/operations/scenarios.md).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/load-catalogue.ps1
@@ -69,7 +69,7 @@ Adding or changing a spec requires a **redeploy** (specs are packed into the Lam
 
 IAM: see `docs/operations/iam-deploy.md`. `James_Dev` today can create `mitigate-*` roles; this stack uses `mitigate-api-server-test-lambda`. DynamoDB permissions must be added to the deploy user.
 
-The admin portal is `/admin` on the API base URL. Sign in as `admin`. Set `API_SERVER_ADMIN_PASSWORD` and `API_SERVER_ADMIN_SESSION_SECRET` in the shell before deploy. Do not commit those values. The mock routes stay available without that sign-in.
+The admin portal is `/admin` on the API base URL. Sign in as `admin`. **InfoTrack Test** at `/admin/test` starts a persistent session (copy of catalogue titles, interaction log, alert trigger, reset). Set `API_SERVER_ADMIN_PASSWORD` and `API_SERVER_ADMIN_SESSION_SECRET` in the shell before deploy. Do not commit those values. The mock routes stay available without that sign-in.
 
 ## Layout
 

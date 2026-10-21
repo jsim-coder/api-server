@@ -23,10 +23,32 @@ from api_server.examples import match_fields
 from api_server.fixtures import Fixture, _tokens, match_sort_key, route_key
 from api_server.openapi_load import Operation
 from api_server.runtime import title_key
+from api_server.session import (
+    CHANGE_FIELDS,
+    TEST_RUN_ID,
+    end_test_session,
+    registered_alerts,
+    reset_test_session,
+    split_title_key,
+    start_test_session,
+    trigger_registered_alert,
+)
 
 COOKIE_NAME = "api_server_admin"
 SESSION_SECONDS = 12 * 60 * 60
 MAX_BODY_BYTES = 1_000_000
+WEBHOOK_PRESETS = (
+    (
+        "hosted",
+        "Mitigate hosted",
+        "https://cybersensible.com/api/webhooks/infotrack_lto/v1/title/order/status",
+    ),
+    (
+        "local",
+        "Mitigate local",
+        "http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status",
+    ),
+)
 _LOGIN_FAILURES: dict[str, list[float]] = {}
 _LOGIN_WINDOW_SECONDS = 300
 _LOGIN_MAX_FAILURES = 8
@@ -42,7 +64,9 @@ HTML_HEADERS = {
 PAGE_STYLE = """
 body { margin: 0; font-family: "Segoe UI", sans-serif; color: #1c2430; background: #f4f6f8; }
 header, main { width: min(1400px, calc(100% - 2rem)); margin: 0 auto; }
-header { display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 0; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 0; }
+header nav { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+a.button.test-nav { background: #0b3d6e; font-weight: 700; }
 h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
 h2 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; }
 p { line-height: 1.45; }
@@ -132,6 +156,10 @@ def handle_admin(
         return _scenario_page(engine, session)
     if path_only == "/admin/scenario" and method.upper() == "POST":
         return _scenario_post(engine, form, session, https=https)
+    if path_only == "/admin/test" and method.upper() == "GET":
+        return _test_page(engine, query or {}, session)
+    if path_only == "/admin/test" and method.upper() == "POST":
+        return _test_post(engine, form, session, https=https)
     if path_only == "/admin/route" and method.upper() == "GET":
         return _route_page(engine, query or {}, session, error="")
     if path_only == "/admin/route" and method.upper() == "POST":
@@ -217,7 +245,7 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
     {interest_table}
     <hr class="split">
     {timing}
-    <p><a class="button" href="/admin/webhook">Webhook</a> <a class="button" href="/admin/scenario">Scenario</a></p>
+    <p><a class="button" href="/admin/test">InfoTrack Test</a> <a class="button" href="/admin/webhook">Webhook</a> <a class="button" href="/admin/scenario">Scenario</a></p>
     <hr class="split">
     <h2>All APIs</h2>
     {_route_table(engine, list(engine.operations), interests, token)}
@@ -341,6 +369,8 @@ def _webhook_page(
     {notice}
     <form method="post" action="/admin/webhook" class="card">
       <input type="hidden" name="token" value="{html.escape(token)}">
+      <label for="webhook-preset">Preset</label>
+      <select id="webhook-preset">{_webhook_preset_options(url)}</select>
       <label for="url">Callback URL</label>
       <input id="url" name="url" type="text" value="{html.escape(url)}">
       <label for="payload">Payload</label>
@@ -348,6 +378,16 @@ def _webhook_page(
       <p><button type="submit" name="action" value="save">Save</button> <button type="submit" name="action" value="send">Send</button></p>
       <p>{examples}</p>
     </form>
+    <script>
+      (function () {{
+        var preset = document.getElementById("webhook-preset");
+        var urlField = document.getElementById("url");
+        if (!preset || !urlField) return;
+        preset.addEventListener("change", function () {{
+          if (preset.value) urlField.value = preset.value;
+        }});
+      }})();
+    </script>
     {result_html}
     """
     status_code = 400 if error else 200
@@ -475,6 +515,200 @@ def _scenario_post(engine: MockEngine, form: dict[str, str], token: str, *, http
             except urllib.error.URLError:
                 return _scenario_page(engine, token, error="Version 2 is active but the callback could not be reached.")
     return _redirect("/admin/scenario", https=https)
+
+
+def _test_page(
+    engine: MockEngine,
+    query: dict[str, str],
+    token: str,
+    *,
+    error: str = "",
+    notice: str = "",
+    callback: tuple[int, str] | None = None,
+) -> MockResponse:
+    session = engine.store.get_session(TEST_RUN_ID)
+    enabled = bool(session.get("enabled"))
+    url, _payload = engine.store.get_webhook()
+    alerts = registered_alerts(engine.store, run_id=TEST_RUN_ID)
+    events = list(reversed(engine.store.list_events(TEST_RUN_ID)))[:80]
+    banner = ""
+    if error:
+        banner = f"<p class=\"error\" role=\"alert\">{html.escape(error)}</p>"
+    elif notice:
+        banner = f"<p class=\"note\" role=\"status\">{html.escape(notice)}</p>"
+    elif query.get("started") == "1":
+        banner = "<p class=\"note\" role=\"status\">Test session started. Catalogue titles were copied into this session.</p>"
+    elif query.get("reset") == "1":
+        banner = "<p class=\"note\" role=\"status\">Session runtime was reset to the reference copy.</p>"
+    elif query.get("ended") == "1":
+        banner = "<p class=\"note\" role=\"status\">Test session cleared.</p>"
+    elif query.get("saved") == "1":
+        banner = "<p class=\"note\" role=\"status\">Callback URL saved.</p>"
+    result_html = ""
+    if callback is not None:
+        result_html = (
+            "<h2>Callback response</h2>"
+            f"<p class=\"note\" role=\"status\">HTTP {callback[0]}</p>"
+            f"<pre class=\"card\">{html.escape(callback[1])}</pre>"
+        )
+    status_line = "enabled" if enabled else "not started"
+    started = html.escape(str(session.get("started_at") or "—"))
+    reset_at = html.escape(str(session.get("reset_at") or "—"))
+    title_count = html.escape(str(session.get("title_count") or 0))
+    session_actions = ""
+    if enabled:
+        session_actions = (
+            "<button type=\"submit\" name=\"action\" value=\"reset\">Reset to reference data</button> "
+            "<button class=\"quiet\" type=\"submit\" name=\"action\" value=\"end\">Clear session</button>"
+        )
+    else:
+        session_actions = "<button type=\"submit\" name=\"action\" value=\"start\">Start test session</button>"
+    alert_rows = "".join(_alert_row(order, token) for order in alerts) or (
+        "<tr><td colspan=\"5\">No title alerts have been registered in this session.</td></tr>"
+    )
+    event_rows = "".join(_interaction_row(event) for event in events) or (
+        "<tr><td colspan=\"7\">No client interactions recorded yet.</td></tr>"
+    )
+    body = f"""
+    <h1>InfoTrack Test</h1>
+    {banner}
+    <p>This control panel drives a long-lived copy of InfoTrack catalogue data. Mitigate Test talks to run <code>{html.escape(TEST_RUN_ID)}</code> unless it sends <code>x-api-server-run</code>.</p>
+    <div class="card">
+      <h2>Test session</h2>
+      <p>Status: <strong>{status_line}</strong>. Started {started}. Last reset {reset_at}. Reference titles: {title_count}.</p>
+      <p>Starting copies GET title data from the catalogue into this session. Reset wipes simulated orders and changes, then restores that copy. The session stays until you clear it (about 90 days on hosted DynamoDB unless renewed).</p>
+      <form method="post" action="/admin/test">{_token_field(token)}{session_actions}</form>
+    </div>
+    <form method="post" action="/admin/test" class="card">
+      {_token_field(token)}
+      <h2>Callback URL</h2>
+      <p>Choose Mitigate hosted or local, or overwrite the URL before saving.</p>
+      <label for="webhook-preset">Preset</label>
+      <select id="webhook-preset">
+        {_webhook_preset_options(url)}
+      </select>
+      <label for="url">Webhook URL</label>
+      <input id="url" name="url" type="text" value="{html.escape(url)}">
+      <p><button type="submit" name="action" value="save-webhook">Save callback URL</button></p>
+    </form>
+    <script>
+      (function () {{
+        var preset = document.getElementById("webhook-preset");
+        var url = document.getElementById("url");
+        if (!preset || !url) return;
+        preset.addEventListener("change", function () {{
+          if (preset.value) url.value = preset.value;
+        }});
+      }})();
+    </script>
+    <h2>Registered alerts</h2>
+    <p>Choose a field to mutate, then send a Complete webhook. The live title version changes; a new search order is created so Mitigate can GET the difference immediately.</p>
+    <div class="wrap"><table>
+      <thead><tr><th>Title</th><th>Client reference</th><th>Alert order</th><th>Field</th><th></th></tr></thead>
+      <tbody>{alert_rows}</tbody>
+    </table></div>
+    <h2>Client interactions</h2>
+    <div class="wrap"><table>
+      <thead><tr><th>When</th><th>Kind</th><th>Method</th><th>Title</th><th>Client reference</th><th>Order</th><th>Status</th></tr></thead>
+      <tbody>{event_rows}</tbody>
+    </table></div>
+    {result_html}
+    <p class="note"><a href="/admin/scenario">Advanced JSON scenario</a> still pastes a full version-2 body.</p>
+    """
+    return _page(400 if error else 200, _layout("InfoTrack Test", body, signed_in=True, token=token))
+
+
+def _alert_row(order: Any, token: str) -> str:
+    state, folio = split_title_key(order.title_key)
+    options = "".join(
+        f"<option value=\"{html.escape(field)}\">{html.escape(field)}</option>" for field in CHANGE_FIELDS
+    )
+    return (
+        "<tr>"
+        f"<td>{html.escape(state)} {html.escape(folio)}</td>"
+        f"<td>{html.escape(order.client_reference)}</td>"
+        f"<td>{html.escape(order.order_id)}</td>"
+        "<td>"
+        f"<form method=\"post\" action=\"/admin/test\">"
+        f"{_token_field(token)}"
+        f"<input type=\"hidden\" name=\"title_key\" value=\"{html.escape(order.title_key)}\">"
+        f"<select name=\"field\">{options}</select>"
+        "</td><td>"
+        "<button type=\"submit\" name=\"action\" value=\"trigger\">Trigger change</button>"
+        "</form>"
+        "</td></tr>"
+    )
+
+
+def _interaction_row(event: dict[str, Any]) -> str:
+    kind = str(event.get("interaction") or event.get("kind") or "")
+    return (
+        "<tr>"
+        f"<td>{html.escape(str(event.get('at') or ''))}</td>"
+        f"<td>{html.escape(kind)}</td>"
+        f"<td>{html.escape(str(event.get('method') or ''))}</td>"
+        f"<td>{html.escape(str(event.get('title_key') or event.get('field') or ''))}</td>"
+        f"<td>{html.escape(str(event.get('client_reference') or ''))}</td>"
+        f"<td>{html.escape(str(event.get('order_id') or ''))}</td>"
+        f"<td>{html.escape(str(event.get('order_status') or event.get('outcome') or event.get('status_code') or ''))}</td>"
+        "</tr>"
+    )
+
+
+def _test_post(engine: MockEngine, form: dict[str, str], token: str, *, https: bool) -> MockResponse:
+    action = form.get("action") or ""
+    if action == "start":
+        start_test_session(engine.store, run_id=TEST_RUN_ID)
+        return _redirect("/admin/test?started=1", https=https)
+    if action == "reset":
+        reset_test_session(engine.store, run_id=TEST_RUN_ID)
+        return _redirect("/admin/test?reset=1", https=https)
+    if action == "end":
+        end_test_session(engine.store, run_id=TEST_RUN_ID)
+        return _redirect("/admin/test?ended=1", https=https)
+    if action == "save-webhook":
+        url = (form.get("url") or "").strip()
+        _stored_url, stored_payload = engine.store.get_webhook()
+        engine.store.save_webhook(url, stored_payload)
+        return _redirect("/admin/test?saved=1", https=https)
+    if action == "trigger":
+        result = trigger_registered_alert(
+            engine,
+            title_key_value=str(form.get("title_key") or ""),
+            field=str(form.get("field") or ""),
+            run_id=TEST_RUN_ID,
+        )
+        if not result.get("ok"):
+            return _test_page(engine, {}, token, error=str(result.get("error") or "The trigger failed."))
+        url, _stored = engine.store.get_webhook()
+        payload = json.dumps(result.get("payload") or {})
+        if not url.strip():
+            return _test_page(
+                engine,
+                {},
+                token,
+                notice="Title field changed. Save a callback URL to send the webhook.",
+            )
+        error = callback_url_error(url, hosted=engine.settings.hosted, allowlist=engine.settings.webhook_allowlist)
+        if error:
+            return _test_page(engine, {}, token, error=error)
+        try:
+            callback = _deliver_callback(engine, TEST_RUN_ID, url, payload, kind="title-change")
+        except urllib.error.URLError:
+            return _test_page(
+                engine,
+                {},
+                token,
+                error="The title was changed but the callback could not be reached.",
+            )
+        return _test_page(
+            engine,
+            {},
+            token,
+            notice=f"Changed {form.get('field')} and sent the webhook for order {result.get('order_id')}.",
+            callback=callback,
+        )
+    return _test_page(engine, {}, token, error="That action is not available.")
 
 
 def _route_table(engine: MockEngine, operations: list[Operation], interests: set[str], token: str) -> str:
@@ -1391,9 +1625,38 @@ def _route_location(method: str, path: str, **flags: str) -> str:
     return "/admin/route?" + urlencode(params)
 
 
+def _token_field(token: str) -> str:
+    return f"<input type=\"hidden\" name=\"token\" value=\"{html.escape(token)}\">"
+
+
+def _webhook_preset_options(current: str) -> str:
+    current_url = str(current or "").strip()
+    options = ['<option value="">Custom</option>']
+    matched = False
+    for _key, label, href in WEBHOOK_PRESETS:
+        selected = current_url == href
+        matched = matched or selected
+        attr = " selected" if selected else ""
+        options.append(
+            f'<option value="{html.escape(href)}"{attr}>{html.escape(label)}</option>'
+        )
+    if current_url and not matched:
+        options[0] = '<option value="" selected>Custom</option>'
+    return "".join(options)
+
+
 def _layout(title: str, body: str, *, signed_in: bool, token: str = "") -> str:
+    nav = ""
     sign_out = ""
     if signed_in:
+        nav = (
+            "<nav>"
+            "<a class=\"button test-nav\" href=\"/admin/test\">InfoTrack Test</a>"
+            "<a href=\"/admin\">Routes</a>"
+            "<a href=\"/admin/webhook\">Webhook</a>"
+            "<a href=\"/admin/scenario\">Scenario</a>"
+            "</nav>"
+        )
         sign_out = (
             "<form method=\"post\" action=\"/admin/logout\">"
             f"<input type=\"hidden\" name=\"token\" value=\"{html.escape(token)}\">"
@@ -1408,7 +1671,7 @@ def _layout(title: str, body: str, *, signed_in: bool, token: str = "") -> str:
   <style>{PAGE_STYLE}</style>
 </head>
 <body>
-  <header><strong>API data</strong>{sign_out}</header>
+  <header><strong>API data</strong>{nav}{sign_out}</header>
   <main>{body}</main>
 </body>
 </html>

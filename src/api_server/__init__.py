@@ -1,3 +1,3 @@
 """OpenAPI mock server: match REST routes and return DynamoDB or file fixtures."""
 
-__version__ = "0.2.1"
+__version__ = "0.4.0"

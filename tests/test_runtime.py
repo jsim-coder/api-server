@@ -169,7 +169,10 @@ def test_title_version_change_is_isolated_by_run(settings, store) -> None:
     )
     follow_get = client.get(f"/v3/api/national/titles/{follow_up.json()['orderId']}", headers=headers_a)
     assert original.json()["data"]["owner"] == "Existing owner"
-    assert alert_get.json()["data"]["owner"] == "Replacement owner"
+    assert alert_get.json()["data"]["titleReference"] == "3/SP3434"
+    assert alert_get.json()["data"]["startDate"]
+    assert alert_get.json()["data"]["endDate"]
+    assert alert_get.json()["data"]["changes"]
     assert other.json()["data"]["owner"] == "Existing owner"
     assert follow_get.json()["data"]["owner"] == "Replacement owner"
     assert follow_up.json()["orderId"] != search_a.json()["orderId"]
@@ -198,3 +201,22 @@ def test_repeated_latency_starts_a_new_clock(settings, store, monkeypatch) -> No
     )
     again = client.get(f"/v3/api/national/titles/{second.json()['orderId']}")
     assert again.json()["status"] == "Waiting"
+
+
+def test_titlealert_without_fixture_returns_alert_acknowledgement(settings, store) -> None:
+    client = _client(settings, store)
+    posted = client.post(
+        "/v3/api/national/titles/titlealert",
+        params={"state": "NSW"},
+        json={"titleReference": "99/SP1", "clientReference": "ALERT99", "subscriptionPeriod": "SixMonth"},
+    )
+    assert posted.status_code == 200
+    order_id = posted.json()["orderId"]
+    assert order_id
+    fetched = client.get(f"/v3/api/national/titles/titlealert/{order_id}")
+    assert fetched.status_code == 200
+    data = fetched.json()["data"]
+    assert data["titleReference"] == "99/SP1"
+    assert data["startDate"]
+    assert data["endDate"]
+    assert data["changes"] == []

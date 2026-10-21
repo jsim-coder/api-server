@@ -4,6 +4,7 @@ import copy
 import secrets
 import time
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 from api_server.fixtures import Fixture
@@ -22,7 +23,7 @@ def run_id_from(headers: dict[str, str] | None) -> str:
     return str(incoming.get("x-api-server-run") or "default").strip() or "default"
 
 
-RUN_TTL_SECONDS = 7 * 24 * 60 * 60
+RUN_TTL_SECONDS = 90 * 24 * 60 * 60
 
 
 def ttl_epoch(now: float | None = None) -> int:
@@ -43,6 +44,7 @@ class SimulatedOrder:
     post_body: dict[str, Any]
     get_body: dict[str, Any]
     created_at: float = field(default_factory=time.time)
+    skip_latency: bool = False
 
     def as_item(self) -> dict[str, Any]:
         return asdict(self)
@@ -62,6 +64,7 @@ class SimulatedOrder:
             post_body=dict(item.get("post_body") or {}),
             get_body=dict(item.get("get_body") or {}),
             created_at=float(item.get("created_at") or time.time()),
+            skip_latency=bool(item.get("skip_latency")),
         )
 
 
@@ -75,6 +78,35 @@ def remap_envelope(body: Any, *, order_id: int, client_reference: str) -> dict[s
 def overlay_title_data(body: dict[str, Any], data: Any) -> dict[str, Any]:
     payload = copy.deepcopy(body)
     payload["data"] = copy.deepcopy(data)
+    return payload
+
+
+PERIOD_DAYS = {"ThreeMonth": 90, "SixMonth": 180, "TwelveMonth": 365}
+
+
+def alert_response_data(title_reference: str, subscription_period: str, start: datetime | None = None) -> dict[str, Any]:
+    begun = start or datetime.now()
+    days = PERIOD_DAYS.get(str(subscription_period or ""), 90)
+    ended = begun + timedelta(days=days)
+    return {
+        "titleReference": title_reference,
+        "startDate": begun.strftime("%d/%m/%Y"),
+        "endDate": ended.strftime("%d/%m/%Y"),
+        "changes": [],
+    }
+
+
+def with_alert_change(data: dict[str, Any], *, description: str, identifier: str) -> dict[str, Any]:
+    payload = copy.deepcopy(data)
+    changes = list(payload.get("changes") or [])
+    changes.append(
+        {
+            "description": description,
+            "statusDate": datetime.now().strftime("%d/%m/%Y"),
+            "identifier": identifier,
+        }
+    )
+    payload["changes"] = changes
     return payload
 
 
@@ -97,9 +129,16 @@ def create_order_from_fixture(
     terminal = get_fixture.body if get_fixture and isinstance(get_fixture.body, dict) else {}
     if kind == "search" and active_data is not None:
         snapshot = overlay_title_data(terminal or fixture.body if isinstance(fixture.body, dict) else {}, active_data)
+        snapshot = remap_envelope(snapshot, order_id=order_id, client_reference=client_reference)
+    elif kind == "alert":
+        period = str(request.get("subscriptionPeriod") or "")
+        snapshot = remap_envelope(terminal or {"status": "Complete"}, order_id=order_id, client_reference=client_reference)
+        snapshot["status"] = "Complete"
+        snapshot["statusMessage"] = "Complete"
+        snapshot["displayStatus"] = "Complete"
+        snapshot["data"] = alert_response_data(folio, period)
     else:
-        snapshot = copy.deepcopy(terminal)
-    snapshot = remap_envelope(snapshot, order_id=order_id, client_reference=client_reference)
+        snapshot = remap_envelope(copy.deepcopy(terminal), order_id=order_id, client_reference=client_reference)
     pending = remap_envelope(fixture.body, order_id=order_id, client_reference=client_reference)
     return SimulatedOrder(
         order_id=str(order_id),
