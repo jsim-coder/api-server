@@ -14,12 +14,18 @@ from api_server.matching import AmbiguousMatch
 from api_server.openapi_load import Operation, extract_path_params, load_specs, match_operation, operations_from_specs
 from api_server.runtime import (
     alert_response_data,
+    coerce_order_id,
     create_order_from_fixture,
+    find_catalogue_title,
+    find_order_for_reference,
+    next_occurrence,
+    occurrence_order_id,
     run_id_from,
+    source_order_tokens,
     title_key,
     with_alert_change,
 )
-from api_server.session import classify_interaction, should_record_interaction, utc_now
+from api_server.session import classify_interaction, parse_client_reference, should_record_interaction, utc_now
 from api_server.settings import Settings
 
 COMPAT_PREFIXES = ("/service/au-api",)
@@ -132,6 +138,13 @@ class MockEngine:
                 return self._apply_title_latency(
                     operation, {"orderId": simulated.order_id}, None, response, run_id=run_id
                 )
+        is_title_search = operation.path_template == POST_TITLES
+        is_title_alert = operation.path_template == "/v3/api/national/titles/titlealert"
+        catalogue = find_catalogue_title(
+            self.store,
+            str(incoming_query.get("state") or request_body.get("state") or ""),
+            str(request_body.get("titleReference") or ""),
+        )
         try:
             fixture = self.store.get(
                 operation.method,
@@ -141,17 +154,30 @@ class MockEngine:
                 request=request_body,
             )
         except AmbiguousMatch:
-            return _error(409, "ambiguous_match", "More than one fixture matches this request.")
-        if fixture is None and operation.method.upper() == "POST" and operation.path_template == "/v3/api/national/titles/titlealert":
+            if (is_title_search or is_title_alert) and catalogue is not None:
+                fixture = None
+            else:
+                return _error(409, "ambiguous_match", "More than one fixture matches this request.")
+        if fixture is None and operation.method.upper() == "POST" and (is_title_alert or is_title_search) and catalogue is not None:
             fixture = Fixture(
                 method="POST",
                 path_template=operation.path_template,
                 status=200,
-                body={"status": "Pending", "clientReference": str(request_body.get("clientReference") or "")},
+                body={
+                    "status": "Pending",
+                    "clientReference": str(request_body.get("clientReference") or ""),
+                    "orderId": coerce_order_id(catalogue.order_id),
+                },
                 query=incoming_query,
-                scenario="synthetic-alert",
+                scenario="catalogue-title",
             )
         if fixture is None:
+            if is_title_alert:
+                return _error(
+                    501,
+                    "no_fixture",
+                    "No title search data matches that state and folio.",
+                )
             return _error(
                 501,
                 "no_fixture",
@@ -160,19 +186,44 @@ class MockEngine:
         if operation.method.upper() == "POST" and operation.path_template in POST_GET_TEMPLATES:
             get_template = POST_GET_TEMPLATES[operation.path_template][1]
             captured_id = str((fixture.body or {}).get("orderId") or "") if isinstance(fixture.body, dict) else ""
-            get_fixture = (
-                self.store.get("GET", get_template, {}, path_params={"orderId": captured_id}) if captured_id else None
-            )
+            if catalogue is not None:
+                captured_id = catalogue.order_id
             kind = "alert" if "titlealert" in operation.path_template else "search"
+            if kind == "search" and catalogue is not None:
+                get_fixture = catalogue.fixture
+            else:
+                get_fixture = _lookup_get_fixture(self.store, get_template, captured_id)
             folio = str(request_body.get("titleReference") or "")
             state = str(incoming_query.get("state") or "")
             key = title_key(state, folio)
+            if (is_title_search or is_title_alert) and catalogue is None:
+                return _error(501, "no_fixture", "No title search data matches that state and folio.")
+            existing = find_order_for_reference(
+                self.store,
+                run_id,
+                kind,
+                key,
+                str(request_body.get("clientReference") or ""),
+            )
+            if existing is not None:
+                response = MockResponse(status=200, body=existing.post_body, headers=JSON_HEADERS)
+                return self._apply_title_latency(
+                    operation, {"orderId": existing.order_id}, fixture, response, run_id=run_id
+                )
             version, data = self.store.active_title_version(run_id, key)
+            if data is None and catalogue is not None:
+                data = copy.deepcopy(catalogue.data)
+                self.store.put_title_version(run_id, key, 1, data)
+                version = 1
             if data is None and get_fixture and isinstance(get_fixture.body, dict):
                 data = copy.deepcopy(get_fixture.body.get("data"))
                 if data is not None:
                     self.store.put_title_version(run_id, key, 1, data)
                     version = 1
+            assigned_id = None
+            source_id = catalogue.order_id if catalogue is not None else captured_id
+            if source_id and kind in {"search", "alert"}:
+                assigned_id = occurrence_order_id(source_id, next_occurrence(self.store, run_id, key))
             order = create_order_from_fixture(
                 run_id=run_id,
                 fixture=fixture,
@@ -183,6 +234,8 @@ class MockEngine:
                 active_data=data if kind == "search" else None,
                 kind=kind,
                 get_template=get_template,
+                order_id=assigned_id,
+                source_order_id=source_id,
             )
             self.store.save_order(order)
             response = MockResponse(status=fixture.status, body=order.post_body, headers=JSON_HEADERS)
@@ -256,8 +309,24 @@ class MockEngine:
         )
         folio = str(request_body.get("titleReference") or response_body.get("titleReference") or "")
         if not folio and isinstance(response_body.get("data"), dict):
-            folio = str(response_body["data"].get("titleReference") or "")
-        state = str((query or {}).get("state") or "")
+            folio = str(response_body["data"].get("titleReference") or response_body["data"].get("folio") or "")
+        state = str(
+            (query or {}).get("state")
+            or request_body.get("state")
+            or response_body.get("state")
+            or ""
+        )
+        if not state and isinstance(response_body.get("data"), dict):
+            state = str(response_body["data"].get("state") or "")
+        parsed = parse_client_reference(
+            str(request_body.get("clientReference") or response_body.get("clientReference") or "")
+        )
+        simulated = self.store.get_order(run_id, order_id)
+        source_id = str(getattr(simulated, "source_order_id", "") or "")
+        if not source_id:
+            source_id = source_order_tokens(order_id)[-1] if order_id else ""
+        file_stem = source_id or ("".join(ch for ch in order_id if ch.isdigit()) or order_id)
+        file_name = f"{file_stem}.pdf" if file_stem else ""
         self.store.save_event(
             run_id,
             {
@@ -270,9 +339,12 @@ class MockEngine:
                 "status_code": response.status,
                 "order_status": str(response_body.get("status") or response_body.get("orderStatus") or ""),
                 "order_id": order_id,
-                "client_reference": str(
-                    request_body.get("clientReference") or response_body.get("clientReference") or ""
-                ),
+                "file_name": file_name,
+                "client_reference": parsed["client_reference"],
+                "client_id": parsed["client_id"],
+                "session_key": parsed["session_key"],
+                "state": state.upper(),
+                "folio": folio,
                 "title_key": title_key(state, folio) if folio else "",
             },
         )
@@ -296,16 +368,30 @@ class MockEngine:
 
     def _load_title_file(self, token: str) -> tuple[str, bytes]:
         folder = Path(self.settings.title_files_dir)
-        path = folder / f"{token}.pdf"
-        if not path.is_file() and folder.is_dir():
-            matches = sorted(folder.glob(f"*{token}*.pdf"))
-            path = matches[0] if matches else path
-        if path.is_file():
-            return path.name, path.read_bytes()
-        found = self.store.get_provider_file(token)
-        if found is None:
-            return f"{token}.pdf", b""
-        return found
+        for candidate in source_order_tokens(token) or [token]:
+            path = folder / f"{candidate}.pdf"
+            if not path.is_file() and folder.is_dir():
+                matches = sorted(folder.glob(f"*{candidate}*.pdf"))
+                path = matches[0] if matches else path
+            if path.is_file():
+                return path.name, path.read_bytes()
+            found = self.store.get_provider_file(candidate)
+            if found is not None:
+                return found
+        return f"{token}.pdf", b""
+
+
+def _lookup_get_fixture(store, get_template: str, order_id: str) -> Fixture | None:
+    token = str(order_id or "").strip()
+    if not token:
+        return None
+    try:
+        return store.get("GET", get_template, {}, path_params={"orderId": token})
+    except AmbiguousMatch:
+        for row in store.list_for_route("GET", get_template):
+            if str(row.path_params.get("orderId") or "") == token:
+                return row
+        return None
 
 
 def _incomplete_title(source: dict[str, Any], status: str) -> dict[str, Any]:

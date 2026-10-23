@@ -1,16 +1,41 @@
-# InfoTrack Test control panel
+# InfoTrack simulator
 
-The mock exposes InfoTrack-shaped title search and title-alert routes. The **InfoTrack Test** control panel at `/admin/test` is the operator surface for a long-lived working copy of catalogue data.
+The mock exposes InfoTrack-shaped title search and title-alert routes. After admin sign-in, the portal opens the **InfoTrack simulator** at `/admin/test`. That page is the operator surface for a long-lived working copy of catalogue data.
 
 Mitigate Test does not send `x-api-server-run`, so the session run id is `default`.
 
-## Session
+## Configure and Start Test Session
 
-1. Sign in to `/admin` as `admin`.
-2. Use **InfoTrack Test** in the header.
-3. **Start test session** copies current GET title `data` from the catalogue into the session reference set, then seeds version 1.
-4. The session stays until **Clear session**. Hosted DynamoDB items use a 90-day TTL, refreshed when the session is saved.
-5. **Reset to reference data** deletes simulated orders, clocks, events, and later title versions, then restores version 1 from the reference copy. Catalogue fixtures are not rewritten.
+Work the first panel in order:
+
+1. **Set Webhook** — register title-order and title-alert callback addresses once (InfoTrack-style). Presets are **Mitigate local** (`http://127.0.0.1:8000/api/webhooks/infotrack_lto/...`) and **Mitigate cloud** (the Mitigate HTTP API `execute-api` URL, not the CloudFront/cybersensible website).
+2. **Reset reference data** — copy current GET title `data` from the catalogue into the session reference set and seed version 1.
+3. **Start Test Session** — enable recording of InfoTrack-shaped requests. If you previously stopped, Start resumes without wiping the log.
+4. **Stop test Session** — pause recording. Orders and the request log stay visible.
+5. **clear data** — delete simulated orders, clocks, events, and the working title copy. Registered webhook URLs are kept. Hosted DynamoDB items otherwise use a 90-day TTL.
+
+## Assets
+
+The session surface highlights:
+
+- Order files named from InfoTrack order ids, for example `2448782.pdf`
+- Mitigate session client keys such as `M1O3000002R440CC4E2CAB8485E996CE86D8F0E8A35` (fixed client id `000002`, session key `440CC4E2CAB8485E996CE86D8F0E8A35`)
+- State and folio from the request or title payload
+
+## Auto-responding title search and title alert
+
+When `state` and `titleReference` match catalogue GET title data:
+
+- Each distinct `clientReference` is a new transaction.
+- The first response reuses the catalogue OrderId (`2448782`).
+- The second prepends `2` (`22448782`), the third `3` (`32448782`), and so on. Title search and title alert for the same folio share that sequence so OrderIds stay unique.
+- The same `clientReference` for the same operation is idempotent and keeps the issued OrderId.
+- Title-search PDFs for a constructed OrderId still resolve to the original file (`2448782.pdf`).
+- `POST /v3/api/national/titles/titlealert` uses the same OrderId scheme, independently of searches, and echoes `subscriptionPeriod` plus `startDate` / `endDate`. Unknown folios stay `501`.
+
+Mitigate Test/Live (not dummy local) already POSTs `title_alert_body`: `titleReference`, `clientReference`, `subscriptionPeriod`.
+
+The simulator **Observe as backend** panel filters by client id and lists title searches and title alerts. Triggering a change webhook from a registered alert remains the next stage.
 
 ## Alert workflow
 
@@ -18,10 +43,15 @@ Mitigate Test does not send `x-api-server-run`, so the session run id is `defaul
 2. Mitigate POSTs `/v3/api/national/titles/titlealert` and GETs until Complete (`startDate`, `endDate`, `changes`).
 3. Registered alerts appear on the control panel.
 4. Choose mortgages, interests, caveats, or unregistered dealings and **Trigger change**.
-5. The mock appends a visible test dealing, records it on the alert GET `changes` list, creates a Complete search order with the new data, and POSTs the saved webhook URL (Mitigate HMAC when `API_SERVER_WEBHOOK_SECRET` is set).
+5. The mock appends a visible test dealing, records it on the alert GET `changes` list, creates a Complete search order with the new data, and POSTs the registered title-alert callback then the title-order callback (Mitigate HMAC when `API_SERVER_WEBHOOK_SECRET` is set).
 
-Save the callback URL on the same page. Local Mitigate is typically `http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status`.
+Local Mitigate is typically:
 
-## Interactions
+- Title order: `http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status`
+- Title alert: `http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/alert/status`
 
-While the session is enabled, title POSTs and completed GETs are listed on the panel. Waiting/Pending polls are omitted so the ledger stays readable.
+Cloud Mitigate uses the same paths on the HTTP API origin (`…execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto/...`). Override with `API_SERVER_MITIGATE_LOCAL_WEBHOOK` and `API_SERVER_MITIGATE_CLOUD_WEBHOOK` if those bases change.
+
+## Requests received
+
+While the session is recording, title POSTs and completed GETs are listed with order file, state, folio, and parsed client key. Waiting/Pending polls are omitted so the ledger stays readable.

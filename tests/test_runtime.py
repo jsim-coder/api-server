@@ -84,13 +84,42 @@ def test_each_post_gets_a_fresh_order_and_echoes_client_reference(settings, stor
         params={"state": "NSW"},
         json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "B"},
     )
-    assert first.json()["orderId"] != 2448718
-    assert second.json()["orderId"] != first.json()["orderId"]
+    assert first.json()["orderId"] == 2448718
+    assert second.json()["orderId"] == 22448718
     assert first.json()["clientReference"] == "A"
     assert second.json()["clientReference"] == "B"
     fetched = client.get(f"/v3/api/national/titles/{first.json()['orderId']}")
     assert fetched.json()["clientReference"] == "A"
     assert fetched.json()["data"]["owner"] == "Existing owner"
+    again = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "A"},
+    )
+    assert again.json()["orderId"] == 2448718
+
+
+def test_ambiguous_title_post_uses_catalogue_order_id(settings, store) -> None:
+    _seed_title(store)
+    store.put(
+        Fixture(
+            method="POST",
+            path_template="/v3/api/national/titles",
+            status=200,
+            body={"orderId": 1, "status": "Pending", "data": None},
+            query={"state": "NSW"},
+            scenario="title-duplicate",
+            request={"titleReference": "3/SP3434", "titleType": "CertificateOfTitle"},
+        )
+    )
+    client = _client(settings, store)
+    posted = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "DUP"},
+    )
+    assert posted.status_code == 200
+    assert posted.json()["orderId"] == 2448718
 
 
 def test_compat_prefix_and_ambiguous_nested_address(settings, store) -> None:
@@ -203,20 +232,46 @@ def test_repeated_latency_starts_a_new_clock(settings, store, monkeypatch) -> No
     assert again.json()["status"] == "Waiting"
 
 
-def test_titlealert_without_fixture_returns_alert_acknowledgement(settings, store) -> None:
+def test_titlealert_without_matching_title_is_not_implemented(settings, store) -> None:
     client = _client(settings, store)
     posted = client.post(
         "/v3/api/national/titles/titlealert",
         params={"state": "NSW"},
         json={"titleReference": "99/SP1", "clientReference": "ALERT99", "subscriptionPeriod": "SixMonth"},
     )
-    assert posted.status_code == 200
-    order_id = posted.json()["orderId"]
-    assert order_id
-    fetched = client.get(f"/v3/api/national/titles/titlealert/{order_id}")
-    assert fetched.status_code == 200
+    assert posted.status_code == 501
+    assert posted.json()["error"] == "no_fixture"
+
+
+def test_titlealert_reuses_title_search_data_and_period(settings, store) -> None:
+    _seed_title(store)
+    client = _client(settings, store)
+    first = client.post(
+        "/v3/api/national/titles/titlealert",
+        params={"state": "NSW"},
+        json={
+            "titleReference": "3/SP3434",
+            "clientReference": "M1O3000002R440CC4E2CAB8485E996CE86D8F0E8A35",
+            "subscriptionPeriod": "SixMonth",
+        },
+    )
+    second = client.post(
+        "/v3/api/national/titles/titlealert",
+        params={"state": "NSW"},
+        json={
+            "titleReference": "3/SP3434",
+            "clientReference": "M1O3000002RAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "subscriptionPeriod": "TwelveMonth",
+        },
+    )
+    assert first.json()["orderId"] == 2448718
+    assert second.json()["orderId"] == 22448718
+    fetched = client.get(f"/v3/api/national/titles/titlealert/{first.json()['orderId']}")
     data = fetched.json()["data"]
-    assert data["titleReference"] == "99/SP1"
+    assert data["titleReference"] == "3/SP3434"
+    assert data["subscriptionPeriod"] == "SixMonth"
     assert data["startDate"]
     assert data["endDate"]
     assert data["changes"] == []
+    later = client.get(f"/v3/api/national/titles/titlealert/{second.json()['orderId']}")
+    assert later.json()["data"]["subscriptionPeriod"] == "TwelveMonth"

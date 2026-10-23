@@ -128,9 +128,23 @@ class FixtureStore:
         raise NotImplementedError
 
     def get_webhook(self) -> tuple[str, str]:
-        return "", ""
+        registered = self.get_registered_webhooks()
+        return registered["title"], registered["title_payload"]
 
     def save_webhook(self, url: str, payload: str) -> None:
+        raise NotImplementedError
+
+    def get_registered_webhooks(self) -> dict[str, str]:
+        return {"title": "", "titlealert": "", "title_payload": "", "titlealert_payload": ""}
+
+    def save_registered_webhooks(
+        self,
+        *,
+        title_url: str | None = None,
+        titlealert_url: str | None = None,
+        title_payload: str | None = None,
+        titlealert_payload: str | None = None,
+    ) -> None:
         raise NotImplementedError
 
     def get_title_timing(self) -> tuple[int, int]:
@@ -193,6 +207,8 @@ class MemoryStore(FixtureStore):
         self._interests: list[str] = []
         self._webhook_url = ""
         self._webhook_payload = ""
+        self._titlealert_webhook_url = ""
+        self._titlealert_webhook_payload = ""
         self._delay_seconds = 0
         self._min_gets = 0
         self._title_clocks: dict[str, dict[str, float | int]] = {}
@@ -212,11 +228,36 @@ class MemoryStore(FixtureStore):
         self._interests = sorted(set(interests))
 
     def get_webhook(self) -> tuple[str, str]:
-        return self._webhook_url, self._webhook_payload
+        registered = self.get_registered_webhooks()
+        return registered["title"], registered["title_payload"]
 
     def save_webhook(self, url: str, payload: str) -> None:
-        self._webhook_url = url
-        self._webhook_payload = payload
+        self.save_registered_webhooks(title_url=url, title_payload=payload)
+
+    def get_registered_webhooks(self) -> dict[str, str]:
+        return {
+            "title": self._webhook_url,
+            "titlealert": self._titlealert_webhook_url,
+            "title_payload": self._webhook_payload,
+            "titlealert_payload": self._titlealert_webhook_payload,
+        }
+
+    def save_registered_webhooks(
+        self,
+        *,
+        title_url: str | None = None,
+        titlealert_url: str | None = None,
+        title_payload: str | None = None,
+        titlealert_payload: str | None = None,
+    ) -> None:
+        if title_url is not None:
+            self._webhook_url = title_url
+        if titlealert_url is not None:
+            self._titlealert_webhook_url = titlealert_url
+        if title_payload is not None:
+            self._webhook_payload = title_payload
+        if titlealert_payload is not None:
+            self._titlealert_webhook_payload = titlealert_payload
 
     def get_title_timing(self) -> tuple[int, int]:
         return self._delay_seconds, self._min_gets
@@ -375,8 +416,10 @@ class FileStore(MemoryStore):
                 self._interests = sorted(str(item) for item in saved)
             hook = portal.get("webhook")
             if isinstance(hook, dict):
-                self._webhook_url = str(hook.get("url") or "")
-                self._webhook_payload = str(hook.get("payload") or "")
+                self._webhook_url = str(hook.get("title_url") or hook.get("url") or "")
+                self._webhook_payload = str(hook.get("title_payload") or hook.get("payload") or "")
+                self._titlealert_webhook_url = str(hook.get("titlealert_url") or "")
+                self._titlealert_webhook_payload = str(hook.get("titlealert_payload") or "")
             timing = portal.get("title_timing")
             if isinstance(timing, dict):
                 self._delay_seconds = _as_int(timing.get("delay_seconds"), 0)
@@ -456,6 +499,22 @@ class FileStore(MemoryStore):
         super().save_webhook(url, payload)
         self._write()
 
+    def save_registered_webhooks(
+        self,
+        *,
+        title_url: str | None = None,
+        titlealert_url: str | None = None,
+        title_payload: str | None = None,
+        titlealert_payload: str | None = None,
+    ) -> None:
+        super().save_registered_webhooks(
+            title_url=title_url,
+            titlealert_url=titlealert_url,
+            title_payload=title_payload,
+            titlealert_payload=titlealert_payload,
+        )
+        self._write()
+
     def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
         super().save_title_timing(delay_seconds, min_gets)
         self._write()
@@ -506,7 +565,14 @@ class FileStore(MemoryStore):
             ]
         dumped["__portal__"] = {
             "interests": self._interests,
-            "webhook": {"url": self._webhook_url, "payload": self._webhook_payload},
+            "webhook": {
+                "url": self._webhook_url,
+                "payload": self._webhook_payload,
+                "title_url": self._webhook_url,
+                "title_payload": self._webhook_payload,
+                "titlealert_url": self._titlealert_webhook_url,
+                "titlealert_payload": self._titlealert_webhook_payload,
+            },
             "title_timing": {"delay_seconds": self._delay_seconds, "min_gets": self._min_gets},
             "title_clocks": self._title_clocks,
             "runtime": {
@@ -603,11 +669,47 @@ class DynamoDbStore(FixtureStore):
         )
 
     def get_webhook(self) -> tuple[str, str]:
-        item = self.table.get_item(Key={"pk": "ADMIN#portal", "sk": "webhook"}).get("Item") or {}
-        return str(item.get("url") or ""), str(item.get("payload") or "")
+        registered = self.get_registered_webhooks()
+        return registered["title"], registered["title_payload"]
 
     def save_webhook(self, url: str, payload: str) -> None:
-        self.table.put_item(Item={"pk": "ADMIN#portal", "sk": "webhook", "url": url, "payload": payload})
+        self.save_registered_webhooks(title_url=url, title_payload=payload)
+
+    def get_registered_webhooks(self) -> dict[str, str]:
+        item = self.table.get_item(Key={"pk": "ADMIN#portal", "sk": "webhook"}).get("Item") or {}
+        title = str(item.get("title_url") or item.get("url") or "")
+        return {
+            "title": title,
+            "titlealert": str(item.get("titlealert_url") or ""),
+            "title_payload": str(item.get("title_payload") or item.get("payload") or ""),
+            "titlealert_payload": str(item.get("titlealert_payload") or ""),
+        }
+
+    def save_registered_webhooks(
+        self,
+        *,
+        title_url: str | None = None,
+        titlealert_url: str | None = None,
+        title_payload: str | None = None,
+        titlealert_payload: str | None = None,
+    ) -> None:
+        current = self.get_registered_webhooks()
+        title = current["title"] if title_url is None else title_url
+        alert = current["titlealert"] if titlealert_url is None else titlealert_url
+        title_body = current["title_payload"] if title_payload is None else title_payload
+        alert_body = current["titlealert_payload"] if titlealert_payload is None else titlealert_payload
+        self.table.put_item(
+            Item={
+                "pk": "ADMIN#portal",
+                "sk": "webhook",
+                "url": title,
+                "payload": title_body,
+                "title_url": title,
+                "title_payload": title_body,
+                "titlealert_url": alert,
+                "titlealert_payload": alert_body,
+            }
+        )
 
     def get_title_timing(self) -> tuple[int, int]:
         item = self.table.get_item(Key={"pk": "ADMIN#portal", "sk": "title_timing"}).get("Item") or {}

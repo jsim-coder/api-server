@@ -4,7 +4,14 @@ from api_server.app import create_app
 from api_server.engine import MockEngine
 from api_server.fixtures import FileStore, Fixture
 from api_server.openapi_load import load_specs, operations_from_specs
-from api_server.session import apply_title_field_change, start_test_session, trigger_registered_alert
+from api_server.session import (
+    apply_title_field_change,
+    end_test_session,
+    parse_client_reference,
+    start_test_session,
+    stop_test_session,
+    trigger_registered_alert,
+)
 from api_server.settings import repo_root
 
 
@@ -88,6 +95,7 @@ def _portal(settings, store):
         follow_redirects=False,
     )
     assert signed.status_code == 303
+    assert signed.headers["location"].endswith("/admin/test")
     token = client.cookies.get("api_server_admin")
     assert token
     return client, token
@@ -142,6 +150,9 @@ def test_trigger_mutates_mortgage_and_creates_search_order(settings, store) -> N
     webhook = result["payload"]
     assert webhook["orderStatus"] == "Complete"
     assert webhook["changeField"] == "caveats"
+    alert_hook = result["alert_payload"]
+    assert "/titlealert/" in str(alert_hook.get("href") or "")
+    assert alert_hook["data"]["changes"]
     alert_get = client.get(f"/v3/api/national/titles/titlealert/{alert.json()['orderId']}")
     assert any(row.get("identifier") == webhook["changeRecord"]["dealingNo"] for row in alert_get.json()["data"]["changes"])
 
@@ -177,15 +188,66 @@ def test_infotrack_test_control_panel(settings, store) -> None:
     _seed_title(store)
     client, token = _portal(settings, store)
     home = client.get("/admin")
-    assert "InfoTrack Test" in home.text
+    assert "InfoTrack simulator" in home.text
     page = client.get("/admin/test")
     assert page.status_code == 200
-    assert "Start test session" in page.text
+    assert "Configure and Start Test Session" in page.text
+    assert "Start Test Session" in page.text
+    assert "Observe as backend" in page.text
+    assert "Title searches" in page.text
+    assert "Set Webhook" in page.text
+    assert "Reset reference data" in page.text
+    assert "Stop test Session" in page.text
+    assert "clear data" in page.text
     started = client.post("/admin/test", data={"token": token, "action": "start"}, follow_redirects=False)
     assert started.status_code == 303
     assert started.headers["location"].endswith("/admin/test?started=1")
     panel = client.get("/admin/test")
-    assert "enabled" in panel.text
-    assert "Reset to reference data" in panel.text
-    assert "https://cybersensible.com/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
+    assert "Recording" in panel.text
+    assert "Reset reference data" in panel.text
+    assert "https://dbonyecxm6.execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
     assert "http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
+    assert "cybersensible.com/api/webhooks" not in panel.text
+    assert "/v1/title/alert/status" in panel.text
+    stopped = client.post("/admin/test", data={"token": token, "action": "stop"}, follow_redirects=False)
+    assert stopped.headers["location"].endswith("/admin/test?stopped=1")
+    assert store.get_session("default")["enabled"] is False
+    assert store.list_reference_titles("default")
+
+
+def test_parse_mitigate_client_key() -> None:
+    parsed = parse_client_reference("M1O3000002R440CC4E2CAB8485E996CE86D8F0E8A35")
+    assert parsed["client_id"] == "000002"
+    assert parsed["session_key"] == "440CC4E2CAB8485E996CE86D8F0E8A35"
+    assert parsed["workspace"] == "3"
+
+
+def test_stop_keeps_data_and_clear_wipes(settings, store) -> None:
+    _seed_title(store)
+    start_test_session(store)
+    client = _client(settings, store)
+    posted = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={
+            "titleType": "CertificateOfTitle",
+            "titleReference": "3/SP3434",
+            "clientReference": "M1O3000002R440CC4E2CAB8485E996CE86D8F0E8A35",
+        },
+    )
+    assert posted.status_code == 200
+    stop_test_session(store)
+    session = store.get_session("default")
+    assert session["enabled"] is False
+    assert any(event.get("client_id") == "000002" for event in store.list_events("default"))
+    assert any(event.get("file_name", "").endswith(".pdf") for event in store.list_events("default"))
+    ignored = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "AFTER-STOP"},
+    )
+    assert ignored.status_code == 200
+    assert not any(event.get("client_reference") == "AFTER-STOP" for event in store.list_events("default"))
+    end_test_session(store)
+    assert store.list_events("default") == []
+    assert store.list_reference_titles("default") == {}

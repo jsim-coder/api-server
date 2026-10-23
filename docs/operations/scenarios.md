@@ -10,7 +10,7 @@ A **title alert** GET returns the active version for the run so Mitigate can see
 
 ## Operator flow
 
-Prefer `/admin/test` (InfoTrack Test) for the usual path: start a session (copies catalogue titles), register an alert from Mitigate, trigger a field change (mortgages, interests, caveats, or unregistered dealings), and send the webhook. See [infotrack-test.md](infotrack-test.md).
+Prefer `/admin/test` (InfoTrack simulator) for the usual path: set the Mitigate webhook, reset reference data, start a session, register an alert from Mitigate, trigger a field change (mortgages, interests, caveats, or unregistered dealings), and send the webhook. See [infotrack-test.md](infotrack-test.md).
 
 The JSON paste path remains:
 

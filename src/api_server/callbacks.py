@@ -3,12 +3,20 @@ from __future__ import annotations
 import hashlib
 import hmac
 import ipaddress
+import json
 import socket
 import urllib.error
 import urllib.request
+from datetime import datetime
+from typing import Any
 from urllib.parse import urlparse
 
 CALLBACK_TIMEOUT_SECONDS = 3.0
+TITLE_KIND = "title"
+TITLEALERT_KIND = "titlealert"
+TITLE_CALLBACK_PATH = "/v1/title/order/status"
+TITLEALERT_CALLBACK_PATH = "/v1/title/alert/status"
+INFO_TRACK_HREF_HOST = "https://stagesearch.infotrack.com.au/service/au-api"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -17,6 +25,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def callback_url_error(url: str, *, hosted: bool, allowlist: tuple[str, ...]) -> str:
+    if not str(url or "").strip():
+        return "A callback URL is required."
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     if parsed.scheme not in {"http", "https"} or not host:
@@ -89,3 +99,93 @@ def post_callback(
         return {"status": 0, "excerpt": "", "outcome": "uncertain"}
     except OSError:
         return {"status": 0, "excerpt": "", "outcome": "not_sent"}
+
+
+def title_order_notification(
+    *,
+    order_id: str,
+    client_reference: str = "",
+    state: str = "",
+    folio: str = "",
+    status: str = "Complete",
+    href: str = "",
+) -> dict[str, Any]:
+    order = str(order_id or "").strip()
+    host = INFO_TRACK_HREF_HOST
+    return {
+        "orderId": order,
+        "orderStatus": status,
+        "displayStatus": "" if status == "Complete" else status,
+        "failureReason": "",
+        "clientReference": client_reference,
+        "statusDate": datetime.now().strftime("%d/%m/%Y"),
+        "href": href or f"{host}/v3/api/national/titles/{order}",
+        "titleOrders": [],
+        "documentOrders": [],
+        "state": state,
+        "titleReference": folio,
+    }
+
+
+def title_alert_notification(
+    *,
+    order_id: str,
+    client_reference: str = "",
+    state: str = "",
+    folio: str = "",
+    status: str = "Complete",
+    start_date: str = "",
+    end_date: str = "",
+    changes: list[dict[str, Any]] | None = None,
+    href: str = "",
+) -> dict[str, Any]:
+    order = str(order_id or "").strip()
+    host = INFO_TRACK_HREF_HOST
+    stamp = datetime.now().strftime("%d/%m/%Y")
+    payload = title_order_notification(
+        order_id=order,
+        client_reference=client_reference,
+        state=state,
+        folio=folio,
+        status=status,
+        href=href or f"{host}/v3/api/national/titles/titlealert/{order}",
+    )
+    payload["data"] = {
+        "titleReference": folio,
+        "startDate": start_date or stamp,
+        "endDate": end_date or stamp,
+        "changes": list(changes or []),
+    }
+    payload["status"] = status
+    payload["statusMessage"] = status
+    return payload
+
+
+def dumps_payload(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, indent=2)
+
+
+def callback_url_for(store: Any, kind: str) -> str:
+    registered = store.get_registered_webhooks() if hasattr(store, "get_registered_webhooks") else {}
+    if kind == TITLEALERT_KIND:
+        return str(registered.get("titlealert") or "").strip()
+    return str(registered.get("title") or "").strip()
+
+
+def register_callback_addresses(
+    store: Any,
+    *,
+    title_url: str | None = None,
+    titlealert_url: str | None = None,
+) -> dict[str, str]:
+    store.save_registered_webhooks(title_url=title_url, titlealert_url=titlealert_url)
+    return store.get_registered_webhooks()
+
+
+def send_title_callback(url: str, payload: dict[str, Any] | str, *, secret: str = "") -> dict[str, str | int]:
+    body = payload if isinstance(payload, str) else dumps_payload(payload)
+    return post_callback(url, body, secret=secret)
+
+
+def send_titlealert_callback(url: str, payload: dict[str, Any] | str, *, secret: str = "") -> dict[str, str | int]:
+    return send_title_callback(url, payload, secret=secret)

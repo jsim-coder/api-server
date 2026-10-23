@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from api_server.callbacks import title_alert_notification, title_order_notification
 from api_server.fixtures import FixtureStore
 from api_server.runtime import (
     SimulatedOrder,
@@ -20,6 +22,7 @@ from api_server.runtime import (
 TEST_RUN_ID = "default"
 CHANGE_FIELDS = ("mortgages", "interests", "caveats", "unregisteredDealings")
 GET_TITLE = "/v3/api/national/titles/{orderId}"
+M1_PATTERN = re.compile(r"^M1O([123])(\d{6})R([A-Fa-f0-9]{32})$")
 NESTED_PATHS: dict[str, tuple[str, ...]] = {
     "mortgages": ("dealings", "registeredDealings", "mortgages"),
     "interests": ("dealings", "registeredDealings", "interests"),
@@ -55,15 +58,57 @@ def snapshot_catalogue_titles(store: FixtureStore) -> dict[str, Any]:
     return titles
 
 
+def parse_client_reference(value: str) -> dict[str, str]:
+    text = str(value or "").strip()
+    match = M1_PATTERN.fullmatch(text)
+    if not match:
+        return {
+            "client_reference": text,
+            "workspace": "",
+            "client_id": "",
+            "session_key": "",
+        }
+    return {
+        "client_reference": text,
+        "workspace": match.group(1),
+        "client_id": match.group(2),
+        "session_key": match.group(3).upper(),
+    }
+
+
 def start_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dict[str, Any]:
-    reference = snapshot_catalogue_titles(store)
-    store.save_reference_titles(run_id, reference)
+    current = dict(store.get_session(run_id) or {})
+    reference = store.list_reference_titles(run_id)
+    if reference and current.get("started_at") and not current.get("enabled"):
+        session = {
+            "enabled": True,
+            "started_at": str(current.get("started_at") or utc_now()),
+            "reset_at": str(current.get("reset_at") or ""),
+            "stopped_at": "",
+            "title_count": len(reference),
+        }
+        store.save_session(run_id, session)
+        store.save_event(
+            run_id,
+            {
+                "event_id": str(uuid.uuid4()),
+                "kind": "session-start",
+                "at": utc_now(),
+                "title_count": len(reference),
+                "resumed": True,
+            },
+        )
+        return session
+    if not reference:
+        reference = snapshot_catalogue_titles(store)
+        store.save_reference_titles(run_id, reference)
     store.clear_runtime(run_id)
     _seed_reference_versions(store, run_id, reference)
     session = {
         "enabled": True,
         "started_at": utc_now(),
-        "reset_at": "",
+        "reset_at": str(current.get("reset_at") or ""),
+        "stopped_at": "",
         "title_count": len(reference),
     }
     store.save_session(run_id, session)
@@ -81,16 +126,15 @@ def start_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dic
 
 def reset_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dict[str, Any]:
     current = dict(store.get_session(run_id) or {})
-    reference = store.list_reference_titles(run_id)
-    if not reference:
-        reference = snapshot_catalogue_titles(store)
-        store.save_reference_titles(run_id, reference)
+    reference = snapshot_catalogue_titles(store)
+    store.save_reference_titles(run_id, reference)
     store.clear_runtime(run_id)
     _seed_reference_versions(store, run_id, reference)
     session = {
-        "enabled": True,
-        "started_at": str(current.get("started_at") or utc_now()),
+        "enabled": bool(current.get("enabled")),
+        "started_at": str(current.get("started_at") or ""),
         "reset_at": utc_now(),
+        "stopped_at": str(current.get("stopped_at") or ""),
         "title_count": len(reference),
     }
     store.save_session(run_id, session)
@@ -106,12 +150,36 @@ def reset_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dic
     return session
 
 
+def stop_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dict[str, Any]:
+    current = dict(store.get_session(run_id) or {})
+    session = {
+        "enabled": False,
+        "started_at": str(current.get("started_at") or ""),
+        "reset_at": str(current.get("reset_at") or ""),
+        "stopped_at": utc_now(),
+        "title_count": current.get("title_count") or len(store.list_reference_titles(run_id)),
+    }
+    store.save_session(run_id, session)
+    store.save_event(
+        run_id,
+        {
+            "event_id": str(uuid.uuid4()),
+            "kind": "session-stop",
+            "at": session["stopped_at"],
+            "title_count": session["title_count"],
+        },
+    )
+    return session
+
+
 def end_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dict[str, Any]:
     store.clear_runtime(run_id)
+    store.save_reference_titles(run_id, {})
     session = {
         "enabled": False,
         "started_at": "",
         "reset_at": utc_now(),
+        "stopped_at": utc_now(),
         "title_count": 0,
     }
     store.save_session(run_id, session)
@@ -211,6 +279,7 @@ def trigger_registered_alert(
     }
     store.save_order(alert)
     payload = _webhook_payload(search_order, field, dealing)
+    alert_payload = _titlealert_webhook_payload(alert, dealing)
     store.save_event(
         run_id,
         {
@@ -224,6 +293,7 @@ def trigger_registered_alert(
             "client_reference": alert.client_reference,
             "change": dealing,
             "payload": json.dumps(payload),
+            "alert_payload": json.dumps(alert_payload),
             "outcome": "queued",
         },
     )
@@ -234,6 +304,7 @@ def trigger_registered_alert(
         "alert_order_id": alert.order_id,
         "change": dealing,
         "payload": payload,
+        "alert_payload": alert_payload,
     }
 
 
@@ -298,22 +369,41 @@ def _immediate_search_order(
 
 def _webhook_payload(order: SimulatedOrder, field: str, dealing: dict[str, Any]) -> dict[str, Any]:
     state, _, folio = order.title_key.partition("#")
-    href_host = "https://stagesearch.infotrack.com.au/services/au-api"
-    return {
-        "orderId": order.order_id,
-        "orderStatus": "Complete",
-        "displayStatus": "Complete",
-        "failureReason": "",
-        "clientReference": order.client_reference,
-        "statusDate": datetime.now().strftime("%d/%m/%Y"),
-        "href": f"{href_host}/v3/api/national/titles/{order.order_id}",
-        "titleOrders": [{"orderId": int(order.order_id) if str(order.order_id).isdigit() else order.order_id, "status": "Complete"}],
-        "documentOrders": [],
-        "titleReference": folio,
-        "state": state,
-        "changeField": field,
-        "changeRecord": dealing,
-    }
+    payload = title_order_notification(
+        order_id=order.order_id,
+        client_reference=order.client_reference,
+        state=state,
+        folio=folio,
+    )
+    payload["displayStatus"] = "Complete"
+    payload["titleOrders"] = [
+        {"orderId": int(order.order_id) if str(order.order_id).isdigit() else order.order_id, "status": "Complete"}
+    ]
+    payload["changeField"] = field
+    payload["changeRecord"] = dealing
+    return payload
+
+
+def _titlealert_webhook_payload(order: SimulatedOrder, dealing: dict[str, Any]) -> dict[str, Any]:
+    state, _, folio = order.title_key.partition("#")
+    body = order.get_body if isinstance(order.get_body, dict) else {}
+    data = body.get("data") if isinstance(body.get("data"), dict) else {}
+    return title_alert_notification(
+        order_id=order.order_id,
+        client_reference=order.client_reference,
+        state=state,
+        folio=folio,
+        start_date=str(data.get("startDate") or ""),
+        end_date=str(data.get("endDate") or ""),
+        changes=list(data.get("changes") or [])
+        or [
+            {
+                "description": str(dealing.get("description") or "Title change"),
+                "statusDate": str(dealing.get("date") or datetime.now().strftime("%d/%m/%Y")),
+                "identifier": str(dealing.get("dealingNo") or ""),
+            }
+        ],
+    )
 
 
 def split_title_key(key: str) -> tuple[str, str]:
