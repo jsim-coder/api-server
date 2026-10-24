@@ -11,7 +11,10 @@ from api_server.settings import Settings
 def test_health_is_available_without_a_spec(client) -> None:
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["capability_version"] == "1.0.0"
+    assert body["simulator_mode"] == "enhanced"
 
 
 def test_unknown_route_is_not_found(client) -> None:

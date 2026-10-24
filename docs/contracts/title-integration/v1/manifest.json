@@ -1,0 +1,26 @@
+{
+  "contract_id": "title-integration",
+  "contract_version": "1.0",
+  "capability_version": "1.0.0",
+  "provider": "infotrack_lto",
+  "paths": {
+    "title_search_post": "/v3/api/national/titles",
+    "title_search_get": "/v3/api/national/titles/{orderId}",
+    "title_alert_post": "/v3/api/national/titles/titlealert",
+    "title_alert_get": "/v3/api/national/titles/titlealert/{orderId}",
+    "title_file_get": "/v3/api/files/{fileId}",
+    "title_order_callback": "/v1/title/order/status",
+    "title_alert_callback": "/v1/title/alert/status"
+  },
+  "runtime": {
+    "mitigate_sequencing_policy": "alert_then_search_continue_search",
+    "recommended_sequencing_policy": "alert_then_search_wait_ack",
+    "simulator_mode": "enhanced"
+  },
+  "fulfilment": {
+    "json_and_document_are_separate": true,
+    "ordered_requires_document": true,
+    "file_id_from_fileUrl_not_orderId": true,
+    "json_complete_without_pdf": "pdf_pending"
+  }
+}

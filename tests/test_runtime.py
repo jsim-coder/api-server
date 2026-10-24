@@ -84,8 +84,9 @@ def test_each_post_gets_a_fresh_order_and_echoes_client_reference(settings, stor
         params={"state": "NSW"},
         json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "B"},
     )
-    assert first.json()["orderId"] == 2448718
-    assert second.json()["orderId"] == 22448718
+    assert str(first.json()["orderId"]).isdigit()
+    assert str(second.json()["orderId"]).isdigit()
+    assert first.json()["orderId"] != second.json()["orderId"]
     assert first.json()["clientReference"] == "A"
     assert second.json()["clientReference"] == "B"
     fetched = client.get(f"/v3/api/national/titles/{first.json()['orderId']}")
@@ -96,10 +97,10 @@ def test_each_post_gets_a_fresh_order_and_echoes_client_reference(settings, stor
         params={"state": "NSW"},
         json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "A"},
     )
-    assert again.json()["orderId"] == 2448718
+    assert again.json()["orderId"] == first.json()["orderId"]
 
 
-def test_ambiguous_title_post_uses_catalogue_order_id(settings, store) -> None:
+def test_ambiguous_title_post_still_allocates_an_order(settings, store) -> None:
     _seed_title(store)
     store.put(
         Fixture(
@@ -119,7 +120,8 @@ def test_ambiguous_title_post_uses_catalogue_order_id(settings, store) -> None:
         json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "DUP"},
     )
     assert posted.status_code == 200
-    assert posted.json()["orderId"] == 2448718
+    assert str(posted.json()["orderId"]).isdigit()
+    assert posted.json()["orderId"] != 2448718
 
 
 def test_compat_prefix_and_ambiguous_nested_address(settings, store) -> None:
@@ -201,7 +203,7 @@ def test_title_version_change_is_isolated_by_run(settings, store) -> None:
     assert alert_get.json()["data"]["titleReference"] == "3/SP3434"
     assert alert_get.json()["data"]["startDate"]
     assert alert_get.json()["data"]["endDate"]
-    assert alert_get.json()["data"]["changes"]
+    assert alert_get.json()["data"]["changes"] == []
     assert other.json()["data"]["owner"] == "Existing owner"
     assert follow_get.json()["data"]["owner"] == "Replacement owner"
     assert follow_up.json()["orderId"] != search_a.json()["orderId"]
@@ -264,8 +266,9 @@ def test_titlealert_reuses_title_search_data_and_period(settings, store) -> None
             "subscriptionPeriod": "TwelveMonth",
         },
     )
-    assert first.json()["orderId"] == 2448718
-    assert second.json()["orderId"] == 22448718
+    assert str(first.json()["orderId"]).isdigit()
+    assert str(second.json()["orderId"]).isdigit()
+    assert first.json()["orderId"] != second.json()["orderId"]
     fetched = client.get(f"/v3/api/national/titles/titlealert/{first.json()['orderId']}")
     data = fetched.json()["data"]
     assert data["titleReference"] == "3/SP3434"

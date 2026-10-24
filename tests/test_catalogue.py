@@ -182,4 +182,5 @@ def test_lambda_handler_reads_base64_body_and_query(monkeypatch, tmp_path) -> No
     body = json.loads(result["body"])
     assert body["status"] == "Pending"
     assert body["clientReference"] == "ORGTEST"
-    assert body["orderId"] == 2448718
+    assert str(body["orderId"]).isdigit()
+    assert str(body["orderId"]) != "2448718"

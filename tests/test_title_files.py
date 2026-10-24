@@ -32,14 +32,13 @@ def test_get_files_serves_store_bytes_and_order_alias(tmp_path: Path) -> None:
     assert alias.body == direct.body
 
 
-def test_constructed_order_id_serves_source_pdf(tmp_path: Path) -> None:
+def test_prefixed_order_id_does_not_guess_source_pdf(tmp_path: Path) -> None:
     folder = tmp_path / "title-files"
     folder.mkdir()
     (folder / "2448782.pdf").write_bytes(b"%PDF-1.4 catalogue")
     engine = MockEngine(_settings(folder), MemoryStore(), operations=[])
     response = engine.dispatch("GET", "/v3/api/files/22448782")
-    assert response.status == 200
-    assert response.body == b"%PDF-1.4 catalogue"
+    assert response.status == 404
 
 
 def test_load_title_files_prefers_file_id_pdf(tmp_path: Path) -> None:

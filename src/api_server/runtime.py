@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
+from api_server.contract import file_id_from_url
 from api_server.fixtures import Fixture, FixtureStore
 
 
@@ -24,28 +25,10 @@ def coerce_order_id(value: int | str | None) -> int | str:
     return int(text) if text.isdigit() else text
 
 
-def occurrence_order_id(base: str, occurrence: int) -> str:
-    digits = "".join(ch for ch in str(base or "") if ch.isdigit()) or str(base or "").strip()
-    if not digits:
-        return str(coerce_order_id(None))
-    if occurrence <= 1:
-        return digits
-    return f"{int(occurrence)}{digits}"
-
-
-def source_order_tokens(order_id: str) -> list[str]:
-    token = str(order_id or "").strip()
-    if not token:
-        return []
-    tokens = [token]
-    if not token.isdigit():
-        return tokens
-    for length in range(min(3, len(token) - 1), 0, -1):
-        prefix = token[:length]
-        rest = token[length:]
-        if prefix.isdigit() and int(prefix) >= 2 and rest.isdigit() and rest not in tokens:
-            tokens.append(rest)
-    return tokens
+def source_file_id_from_body(body: Any) -> str:
+    if not isinstance(body, dict):
+        return ""
+    return file_id_from_url(str(body.get("fileUrl") or ""))
 
 
 def title_key(state: str, folio: str) -> str:
@@ -91,10 +74,6 @@ def find_order_for_reference(store: FixtureStore, run_id: str, kind: str, title_
     return None
 
 
-def next_occurrence(store: FixtureStore, run_id: str, title_key_value: str) -> int:
-    return 1 + sum(1 for order in store.list_orders(run_id) if order.title_key == title_key_value)
-
-
 def run_id_from(headers: dict[str, str] | None) -> str:
     incoming = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
     return str(incoming.get("x-api-server-run") or "default").strip() or "default"
@@ -123,6 +102,7 @@ class SimulatedOrder:
     created_at: float = field(default_factory=time.time)
     skip_latency: bool = False
     source_order_id: str = ""
+    source_file_id: str = ""
 
     def as_item(self) -> dict[str, Any]:
         return asdict(self)
@@ -144,6 +124,7 @@ class SimulatedOrder:
             created_at=float(item.get("created_at") or time.time()),
             skip_latency=bool(item.get("skip_latency")),
             source_order_id=str(item.get("source_order_id") or ""),
+            source_file_id=str(item.get("source_file_id") or ""),
         )
 
 
@@ -151,20 +132,6 @@ def remap_envelope(body: Any, *, order_id: int | str, client_reference: str) -> 
     payload = copy.deepcopy(body) if isinstance(body, dict) else {}
     payload["orderId"] = coerce_order_id(order_id)
     payload["clientReference"] = client_reference
-    return payload
-
-
-def remap_file_url(body: dict[str, Any], order_id: int | str) -> dict[str, Any]:
-    payload = dict(body)
-    url = payload.get("fileUrl")
-    if not isinstance(url, str) or "/files/" not in url:
-        return payload
-    head, _, tail = url.partition("/files/")
-    query = ""
-    if "?" in tail:
-        tail, _, suffix = tail.partition("?")
-        query = f"?{suffix}"
-    payload["fileUrl"] = f"{head}/files/{order_id}{query}"
     return payload
 
 
@@ -219,16 +186,17 @@ def create_order_from_fixture(
     get_template: str,
     order_id: int | str | None = None,
     source_order_id: str = "",
+    source_file_id: str = "",
 ) -> SimulatedOrder:
     resolved = coerce_order_id(order_id)
     client_reference = str(request.get("clientReference") or request.get("client_reference") or "")
     folio = str(request.get("titleReference") or query.get("titleReference") or "")
     state = str(query.get("state") or "").upper()
     terminal = get_fixture.body if get_fixture and isinstance(get_fixture.body, dict) else {}
+    mapped_file = str(source_file_id or source_file_id_from_body(terminal)).strip()
     if kind == "search" and active_data is not None:
         snapshot = overlay_title_data(terminal or fixture.body if isinstance(fixture.body, dict) else {}, active_data)
         snapshot = remap_envelope(snapshot, order_id=resolved, client_reference=client_reference)
-        snapshot = remap_file_url(snapshot, resolved)
     elif kind == "alert":
         period = str(request.get("subscriptionPeriod") or "")
         snapshot = remap_envelope(terminal or {"status": "Complete"}, order_id=resolved, client_reference=client_reference)
@@ -255,4 +223,5 @@ def create_order_from_fixture(
         post_body=pending,
         get_body=snapshot,
         source_order_id=str(source_order_id or ""),
+        source_file_id=mapped_file,
     )

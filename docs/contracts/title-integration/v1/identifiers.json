@@ -1,0 +1,60 @@
+{
+  "entities": [
+    {
+      "entity": "portfolio_title",
+      "purpose": "Stable property row the user recognises",
+      "identity": ["organisation_id", "workspace_id", "state", "normalised_folio"]
+    },
+    {
+      "entity": "user_workflow",
+      "purpose": "Order title, or order title and monitor",
+      "identity": ["workflow_id"]
+    },
+    {
+      "entity": "provider_transaction",
+      "purpose": "One discrete search or subscription order",
+      "identity": ["transaction_id", "client_reference"]
+    },
+    {
+      "entity": "subscription",
+      "purpose": "Monitoring coverage and renewal lifecycle",
+      "identity": ["subscription_id"],
+      "linked_to": ["alert_transaction_id"]
+    },
+    {
+      "entity": "title_version",
+      "purpose": "Immutable result of a completed search",
+      "identity": ["title_id", "version"]
+    },
+    {
+      "entity": "document",
+      "purpose": "PDF for a particular search version",
+      "identity": ["document_id"],
+      "provider_file_id": "file_id from fileUrl, not the title-search orderId"
+    },
+    {
+      "entity": "alert_event",
+      "purpose": "One reported title change",
+      "identity": ["provider_change_id or deterministic_dedupe_key"]
+    },
+    {
+      "entity": "delivery_attempt",
+      "purpose": "One webhook or email delivery attempt",
+      "identity": ["delivery_id"]
+    },
+    {
+      "entity": "annotation",
+      "purpose": "Tags, comments and recipient assignments",
+      "identity": ["scoped independently of provider results"]
+    }
+  ],
+  "client_reference": {
+    "format": "M1O{W}{token}R{request}",
+    "immutable_once_persisted": true,
+    "persist_before_paid_post": true
+  },
+  "provider_order_lookup": {
+    "key": "PROV#{spec}#{environment}#{order_type}#{provider_order_id}[#RUN#{test_run_id}]",
+    "not": "ORDER#{provider_order_id}"
+  }
+}

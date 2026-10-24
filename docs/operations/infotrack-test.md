@@ -24,14 +24,19 @@ The session surface highlights:
 
 ## Auto-responding title search and title alert
 
+Shared contract `title-integration/1.0` (capability `1.0.0`) records this **enhanced** behaviour. A later **strict** profile would stop synthesising alerts; that is not enabled.
+
 When `state` and `titleReference` match catalogue GET title data:
 
 - Each distinct `clientReference` is a new transaction.
-- The first response reuses the catalogue OrderId (`2448782`).
-- The second prepends `2` (`22448782`), the third `3` (`32448782`), and so on. Title search and title alert for the same folio share that sequence so OrderIds stay unique.
+- Each new search or alert receives an atomically allocated numeric OrderId for that `x-api-server-run` (Mitigate Test uses `default`).
+- The catalogue fixture OrderId and `fileUrl` file id stay on the simulated order as source mapping. Completed GET bodies keep the catalogue `fileUrl`; they are not rewritten to the allocated OrderId.
 - The same `clientReference` for the same operation is idempotent and keeps the issued OrderId.
-- Title-search PDFs for a constructed OrderId still resolve to the original file (`2448782.pdf`).
-- `POST /v3/api/national/titles/titlealert` uses the same OrderId scheme, independently of searches, and echoes `subscriptionPeriod` plus `startDate` / `endDate`. Unknown folios stay `501`.
+- `GET /v3/api/files/{fileId}` resolves the catalogue file id exactly. An allocated OrderId serves that same PDF only through the stored source mapping, not by stripping numeric prefixes.
+- GET title vs GET titlealert must match the order type that was created; the other path is not implemented for that id.
+- Completed search and alert snapshots stay as stored. Later title versions do not rewrite a completed GET body; alert `changes` are written when a change is triggered.
+- `POST /v3/api/national/titles/titlealert` allocates independently of searches and echoes `subscriptionPeriod` plus `startDate` / `endDate`. Unknown folios stay `501`.
+- Orders created under one run id are not visible under another.
 
 Mitigate Test/Live (not dummy local) already POSTs `title_alert_body`: `titleReference`, `clientReference`, `subscriptionPeriod`.
 

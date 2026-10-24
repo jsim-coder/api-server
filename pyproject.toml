@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "api-server"
-version = "0.5.0"
+version = "0.6.0"
 description = "Serverless OpenAPI mock server for Mitigate integration tests"
 requires-python = ">=3.11"
 dependencies = [

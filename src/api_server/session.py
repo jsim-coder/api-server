@@ -12,7 +12,6 @@ from api_server.callbacks import title_alert_notification, title_order_notificat
 from api_server.fixtures import FixtureStore
 from api_server.runtime import (
     SimulatedOrder,
-    new_order_id,
     overlay_title_data,
     remap_envelope,
     title_key,
@@ -257,6 +256,7 @@ def trigger_registered_alert(
     next_version = int(version or 1) + 1
     store.put_title_version(run_id, title_key_value, next_version, mutated)
     search_order = _immediate_search_order(
+        store,
         run_id=run_id,
         title_key_value=title_key_value,
         client_reference=alert.client_reference,
@@ -338,6 +338,7 @@ def _seed_reference_versions(store: FixtureStore, run_id: str, reference: dict[s
 
 
 def _immediate_search_order(
+    store: FixtureStore,
     *,
     run_id: str,
     title_key_value: str,
@@ -345,12 +346,22 @@ def _immediate_search_order(
     data: dict[str, Any],
     version: int,
 ) -> SimulatedOrder:
-    order_id = new_order_id()
+    related = [
+        order
+        for order in store.list_orders(run_id)
+        if order.title_key == title_key_value and order.kind == "search"
+    ]
+    source = related[0] if related else None
+    order_id = store.allocate_order_id(run_id)
     envelope = remap_envelope(
         overlay_title_data({"status": "Complete", "statusMessage": "Complete", "displayStatus": "Complete"}, data),
         order_id=order_id,
         client_reference=client_reference,
     )
+    if source is not None:
+        source_body = source.get_body if isinstance(source.get_body, dict) else {}
+        if source_body.get("fileUrl") and not envelope.get("fileUrl"):
+            envelope["fileUrl"] = source_body["fileUrl"]
     return SimulatedOrder(
         order_id=str(order_id),
         run_id=run_id,
@@ -364,6 +375,8 @@ def _immediate_search_order(
         post_body=remap_envelope({"status": "Pending"}, order_id=order_id, client_reference=client_reference),
         get_body=envelope,
         skip_latency=True,
+        source_order_id=str(getattr(source, "source_order_id", "") or ""),
+        source_file_id=str(getattr(source, "source_file_id", "") or ""),
     )
 
 

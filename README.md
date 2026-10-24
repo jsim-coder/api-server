@@ -1,6 +1,6 @@
 # api-server
 
-Standalone serverless **mock** of enterprise REST APIs for Mitigate integration tests. v0.5.0 is tagged ready for design synchronisation with Mitigate v0.15.0.
+Standalone serverless **mock** of enterprise REST APIs for Mitigate integration tests. v0.6.0 publishes the shared `title-integration/1.0` contract with Mitigate v0.17.0, allocates numeric OrderIds atomically, and maps PDFs from catalogue file ids. v0.5.0 was tagged ready for design synchronisation with Mitigate v0.15.0. Live simulator behaviour stays **enhanced**.
 
 It is not Mitigate. Drop OpenAPI/Swagger files in `openapi/`. One Python Lambda (and the local server) expose those routes **as written**, including `/v1/my_route?id=x&something=y`. Dummy JSON lives in DynamoDB (AWS) or `fixtures/store.json` (local).
 

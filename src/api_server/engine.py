@@ -8,22 +8,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from api_server.contract import capability
 from api_server.captures import POST_GET_TEMPLATES
 from api_server.fixtures import Fixture, FixtureStore
 from api_server.matching import AmbiguousMatch
 from api_server.openapi_load import Operation, extract_path_params, load_specs, match_operation, operations_from_specs
 from api_server.runtime import (
-    alert_response_data,
     coerce_order_id,
     create_order_from_fixture,
     find_catalogue_title,
     find_order_for_reference,
-    next_occurrence,
-    occurrence_order_id,
     run_id_from,
-    source_order_tokens,
+    source_file_id_from_body,
     title_key,
-    with_alert_change,
 )
 from api_server.session import classify_interaction, parse_client_reference, should_record_interaction, utc_now
 from api_server.settings import Settings
@@ -87,7 +84,7 @@ class MockEngine:
                 path_only = path_only[len(prefix) :] or "/"
                 break
         if method.upper() == "GET" and path_only in {"/health", "/health/"}:
-            return MockResponse(status=200, body={"status": "ok"}, headers=JSON_HEADERS)
+            return MockResponse(status=200, body=capability(), headers=JSON_HEADERS)
 
         incoming = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
         if self.settings.hosted or self.settings.api_key:
@@ -101,7 +98,10 @@ class MockEngine:
                 return _error(401, "unauthorized", "Missing or invalid API key.")
 
         if method.upper() == "GET" and "/v3/api/files/" in path_only:
-            return self._title_file_response(path_only.rstrip("/").rsplit("/", 1)[-1])
+            return self._title_file_response(
+                path_only.rstrip("/").rsplit("/", 1)[-1],
+                run_id=run_id_from(headers),
+            )
 
         operation = match_operation(self.operations, method, path_only)
         if operation is None:
@@ -116,24 +116,9 @@ class MockEngine:
         if operation.method.upper() == "GET" and path_params.get("orderId"):
             simulated = self.store.get_order(run_id, str(path_params["orderId"]))
             if simulated is not None:
-                body_out = dict(simulated.get_body) if isinstance(simulated.get_body, dict) else simulated.get_body
-                if simulated.kind == "alert" and isinstance(body_out, dict):
-                    version, data = self.store.active_title_version(run_id, simulated.title_key)
-                    alert_data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
-                    if not alert_data:
-                        folio = simulated.title_key.split("#", 1)[-1]
-                        alert_data = alert_response_data(folio, "ThreeMonth")
-                    if data is not None and int(version or 0) > int(simulated.pinned_version or 0):
-                        owner = str(data.get("owner") or data.get("titleReference") or "title").strip()
-                        alert_data = with_alert_change(
-                            alert_data,
-                            description=f"Title change detected ({owner})",
-                            identifier=str(version),
-                        )
-                    body_out = dict(body_out)
-                    body_out["data"] = alert_data
-                    body_out.setdefault("status", "Complete")
-                    body_out.setdefault("statusMessage", "Complete")
+                if str(simulated.get_template or "") != operation.path_template:
+                    return _error(404, "not_found", "No order of that type exists for this id.")
+                body_out = copy.deepcopy(simulated.get_body)
                 response = MockResponse(status=200, body=body_out, headers=JSON_HEADERS)
                 return self._apply_title_latency(
                     operation, {"orderId": simulated.order_id}, None, response, run_id=run_id
@@ -220,10 +205,9 @@ class MockEngine:
                 if data is not None:
                     self.store.put_title_version(run_id, key, 1, data)
                     version = 1
-            assigned_id = None
             source_id = catalogue.order_id if catalogue is not None else captured_id
-            if source_id and kind in {"search", "alert"}:
-                assigned_id = occurrence_order_id(source_id, next_occurrence(self.store, run_id, key))
+            assigned_id = self.store.allocate_order_id(run_id) if kind in {"search", "alert"} else None
+            source_file = source_file_id_from_body(get_fixture.body if get_fixture is not None else None)
             order = create_order_from_fixture(
                 run_id=run_id,
                 fixture=fixture,
@@ -236,6 +220,7 @@ class MockEngine:
                 get_template=get_template,
                 order_id=assigned_id,
                 source_order_id=source_id,
+                source_file_id=source_file,
             )
             self.store.save_order(order)
             response = MockResponse(status=fixture.status, body=order.post_body, headers=JSON_HEADERS)
@@ -322,10 +307,9 @@ class MockEngine:
             str(request_body.get("clientReference") or response_body.get("clientReference") or "")
         )
         simulated = self.store.get_order(run_id, order_id)
-        source_id = str(getattr(simulated, "source_order_id", "") or "")
-        if not source_id:
-            source_id = source_order_tokens(order_id)[-1] if order_id else ""
-        file_stem = source_id or ("".join(ch for ch in order_id if ch.isdigit()) or order_id)
+        source_file = str(getattr(simulated, "source_file_id", "") or "") if simulated is not None else ""
+        source_id = str(getattr(simulated, "source_order_id", "") or "") if simulated is not None else ""
+        file_stem = source_file or source_id or ("".join(ch for ch in order_id if ch.isdigit()) or order_id)
         file_name = f"{file_stem}.pdf" if file_stem else ""
         self.store.save_event(
             run_id,
@@ -349,11 +333,11 @@ class MockEngine:
             },
         )
 
-    def _title_file_response(self, order_id: str) -> MockResponse:
+    def _title_file_response(self, order_id: str, *, run_id: str = "default") -> MockResponse:
         token = str(order_id or "").strip()
         if not token:
             return _error(400, "bad_request", "orderId is required.")
-        name, body = self._load_title_file(token)
+        name, body = self._load_title_file(token, run_id=run_id)
         if not body:
             return _error(404, "not_found", "No title file is loaded for that order.")
         return MockResponse(
@@ -366,18 +350,28 @@ class MockEngine:
             raw=True,
         )
 
-    def _load_title_file(self, token: str) -> tuple[str, bytes]:
+    def _file_lookup_tokens(self, token: str, *, run_id: str) -> list[str]:
+        tokens: list[str] = []
+        for candidate in (token,):
+            if candidate and candidate not in tokens:
+                tokens.append(candidate)
+        simulated = self.store.get_order(run_id, token)
+        if simulated is not None:
+            for candidate in (simulated.source_file_id, simulated.source_order_id):
+                mapped = str(candidate or "").strip()
+                if mapped and mapped not in tokens:
+                    tokens.append(mapped)
+        return tokens
+
+    def _load_title_file(self, token: str, *, run_id: str = "default") -> tuple[str, bytes]:
         folder = Path(self.settings.title_files_dir)
-        for candidate in source_order_tokens(token) or [token]:
-            path = folder / f"{candidate}.pdf"
-            if not path.is_file() and folder.is_dir():
-                matches = sorted(folder.glob(f"*{candidate}*.pdf"))
-                path = matches[0] if matches else path
-            if path.is_file():
-                return path.name, path.read_bytes()
+        for candidate in self._file_lookup_tokens(token, run_id=run_id):
             found = self.store.get_provider_file(candidate)
             if found is not None:
                 return found
+            path = folder / f"{candidate}.pdf"
+            if path.is_file():
+                return path.name, path.read_bytes()
         return f"{token}.pdf", b""
 
 

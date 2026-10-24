@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -156,6 +157,11 @@ class FixtureStore:
     def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
         return now, 1 if increment_get else 0
 
+    def allocate_order_id(self, run_id: str) -> str:
+        from api_server.runtime import new_order_id
+
+        return str(new_order_id())
+
     def save_order(self, order: Any) -> None:
         return None
 
@@ -220,6 +226,19 @@ class MemoryStore(FixtureStore):
         self._provider_aliases: dict[str, str] = {}
         self._sessions: dict[str, dict[str, Any]] = {}
         self._reference: dict[str, dict[str, Any]] = {}
+        self._order_counters: dict[str, int] = {}
+        self._lock = threading.RLock()
+
+    def _persist(self) -> None:
+        return None
+
+    def allocate_order_id(self, run_id: str) -> str:
+        key = str(run_id or "default").strip() or "default"
+        with self._lock:
+            next_id = int(self._order_counters.get(key) or 0) + 1
+            self._order_counters[key] = next_id
+            self._persist()
+            return str(next_id)
 
     def list_interests(self) -> list[str]:
         return list(self._interests)
@@ -282,7 +301,8 @@ class MemoryStore(FixtureStore):
         return float(clock["started_at"]), int(clock["get_count"])
 
     def save_order(self, order: Any) -> None:
-        self._orders[f"{order.run_id}:{order.order_id}"] = order
+        with self._lock:
+            self._orders[f"{order.run_id}:{order.order_id}"] = order
 
     def get_order(self, run_id: str, order_id: str) -> Any:
         return self._orders.get(f"{run_id}:{order_id}")
@@ -333,6 +353,7 @@ class MemoryStore(FixtureStore):
         self._active_versions = {key: value for key, value in self._active_versions.items() if not key.startswith(prefix)}
         self._events = [item for item in self._events if item.get("run_id") != run_id]
         self._title_clocks = {key: value for key, value in self._title_clocks.items() if not key.startswith(prefix)}
+        self._order_counters.pop(run_id, None)
 
     def put_provider_file(
         self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()
@@ -403,6 +424,9 @@ class FileStore(MemoryStore):
         self.path = path
         self._load()
 
+    def _persist(self) -> None:
+        self._write()
+
     def _load(self) -> None:
         if not self.path.is_file():
             return
@@ -465,6 +489,15 @@ class FileStore(MemoryStore):
                         if isinstance(titles, dict):
                             loaded_ref[str(run_id)] = dict(titles)
                     self._reference = loaded_ref
+                counters = runtime.get("order_counters")
+                if isinstance(counters, dict):
+                    loaded_counters: dict[str, int] = {}
+                    for run_id, value in counters.items():
+                        try:
+                            loaded_counters[str(run_id)] = int(value)
+                        except (TypeError, ValueError):
+                            continue
+                    self._order_counters = loaded_counters
         for key, rows in payload.items():
             if key.startswith("__") or not isinstance(rows, list):
                 continue
@@ -582,6 +615,7 @@ class FileStore(MemoryStore):
                 "events": self._events,
                 "sessions": self._sessions,
                 "reference": self._reference,
+                "order_counters": self._order_counters,
             },
         }
         self.path.write_text(json.dumps(dumped, indent=2), encoding="utf-8")
@@ -743,6 +777,23 @@ class DynamoDbStore(FixtureStore):
             ReturnValues="ALL_NEW",
         ).get("Attributes") or {}
         return float(item.get("started_at") or now), _as_int(item.get("get_count"), 0)
+
+    def allocate_order_id(self, run_id: str) -> str:
+        from decimal import Decimal
+
+        from api_server.runtime import ttl_epoch
+
+        key = str(run_id or "default").strip() or "default"
+        item = (
+            self.table.update_item(
+                Key={"pk": f"RUN#{key}", "sk": "COUNTER#ORDER"},
+                UpdateExpression="ADD last :one SET expires_at = :ttl",
+                ExpressionAttributeValues={":one": Decimal("1"), ":ttl": Decimal(str(ttl_epoch()))},
+                ReturnValues="ALL_NEW",
+            ).get("Attributes")
+            or {}
+        )
+        return str(_as_int(item.get("last"), 0) or 0)
 
     def save_order(self, order: Any) -> None:
         from api_server.runtime import ttl_epoch

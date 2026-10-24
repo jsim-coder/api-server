@@ -1,0 +1,17 @@
+{
+  "default": "enhanced",
+  "modes": {
+    "enhanced": {
+      "description": "Current api-server Test behaviour. Catalogue folios synthesise titlealert without a dedicated alert capture. Distinct clientReference values mint new transactions with atomically allocated OrderIds. fileUrl keeps the catalogue fileId; PDFs resolve by that mapping. Unknown folios stay 501.",
+      "synthesise_titlealert_from_catalogue": true,
+      "csv_ignores_client_reference": true,
+      "file_bytes_may_alias_catalogue_order": true
+    },
+    "strict": {
+      "description": "Future simulator profile. Alert POST requires an explicit alert fixture. fileUrl fileId is independent of the search orderId. Sample PDFs are never substituted for Test evidence. clientReference is an exact match key.",
+      "synthesise_titlealert_from_catalogue": false,
+      "csv_ignores_client_reference": false,
+      "file_bytes_may_alias_catalogue_order": false
+    }
+  }
+}
