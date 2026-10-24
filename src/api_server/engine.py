@@ -245,7 +245,7 @@ class MockEngine:
             return response
         if operation.path_template not in LATENCY_POST and operation.path_template not in LATENCY_GET:
             return response
-        delay_seconds, min_gets = self.store.get_title_timing()
+        delay_seconds, min_gets = self.store.get_title_timing(run_id)
         if delay_seconds <= 0 and min_gets <= 0:
             return response
         body = response.body if isinstance(response.body, dict) else {}

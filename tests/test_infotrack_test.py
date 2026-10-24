@@ -149,6 +149,7 @@ def test_trigger_mutates_mortgage_and_creates_search_order(settings, store) -> N
     assert payload["dealings"]["registeredDealings"]["caveats"]
     webhook = result["payload"]
     assert webhook["orderStatus"] == "Complete"
+    assert webhook["testRunId"] == "default"
     assert webhook["changeField"] == "caveats"
     alert_hook = result["alert_payload"]
     assert "/titlealert/" in str(alert_hook.get("href") or "")

@@ -8,7 +8,7 @@ This folder is documentation and fixtures only. It does not change live ordering
 
 See `identifiers.json`. A portfolio title, workflow, provider transaction, subscription, title version, document, alert event, delivery attempt and annotation have different lifecycles and must not share one record.
 
-`clientReference` is the immutable transaction id and is persisted before a paid POST. Provider `orderId` is looked up by provider, environment, order type and test run. The PDF `fileId` is taken from completed `fileUrl` and is not assumed to equal the search `orderId`.
+`clientReference` is the immutable transaction id and is persisted before a paid POST. Provider `orderId` is looked up by provider, environment, order type and authenticated Test-run id (`x-api-server-run` / callback `testRunId`). That header is never sent to InfoTrack. The PDF `fileId` is taken from completed `fileUrl` and is not assumed to equal the search `orderId`.
 
 ## Callbacks
 

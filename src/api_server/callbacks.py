@@ -11,6 +11,8 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
 
+from api_server.runtime import RUN_HEADER
+
 CALLBACK_TIMEOUT_SECONDS = 3.0
 TITLE_KIND = "title"
 TITLEALERT_KIND = "titlealert"
@@ -73,9 +75,13 @@ def post_callback(
     *,
     secret: str = "",
     timeout: float = CALLBACK_TIMEOUT_SECONDS,
+    run_id: str = "",
 ) -> dict[str, str | int]:
     data = payload.encode("utf-8")
     headers = {"content-type": "application/json"}
+    run = str(run_id or "").strip()
+    if run:
+        headers[RUN_HEADER] = run
     if secret:
         headers["x-mitigate-signature"] = sign_mitigate_body(data, secret)
     request = urllib.request.Request(url, data=data, headers=headers, method="POST")
@@ -109,10 +115,11 @@ def title_order_notification(
     folio: str = "",
     status: str = "Complete",
     href: str = "",
+    test_run_id: str = "",
 ) -> dict[str, Any]:
     order = str(order_id or "").strip()
     host = INFO_TRACK_HREF_HOST
-    return {
+    payload = {
         "orderId": order,
         "orderStatus": status,
         "displayStatus": "" if status == "Complete" else status,
@@ -125,6 +132,10 @@ def title_order_notification(
         "state": state,
         "titleReference": folio,
     }
+    run = str(test_run_id or "").strip()
+    if run:
+        payload["testRunId"] = run
+    return payload
 
 
 def title_alert_notification(
@@ -138,6 +149,7 @@ def title_alert_notification(
     end_date: str = "",
     changes: list[dict[str, Any]] | None = None,
     href: str = "",
+    test_run_id: str = "",
 ) -> dict[str, Any]:
     order = str(order_id or "").strip()
     host = INFO_TRACK_HREF_HOST
@@ -149,6 +161,7 @@ def title_alert_notification(
         folio=folio,
         status=status,
         href=href or f"{host}/v3/api/national/titles/titlealert/{order}",
+        test_run_id=test_run_id,
     )
     payload["data"] = {
         "titleReference": folio,
@@ -182,10 +195,14 @@ def register_callback_addresses(
     return store.get_registered_webhooks()
 
 
-def send_title_callback(url: str, payload: dict[str, Any] | str, *, secret: str = "") -> dict[str, str | int]:
+def send_title_callback(
+    url: str, payload: dict[str, Any] | str, *, secret: str = "", run_id: str = ""
+) -> dict[str, str | int]:
     body = payload if isinstance(payload, str) else dumps_payload(payload)
-    return post_callback(url, body, secret=secret)
+    return post_callback(url, body, secret=secret, run_id=run_id)
 
 
-def send_titlealert_callback(url: str, payload: dict[str, Any] | str, *, secret: str = "") -> dict[str, str | int]:
-    return send_title_callback(url, payload, secret=secret)
+def send_titlealert_callback(
+    url: str, payload: dict[str, Any] | str, *, secret: str = "", run_id: str = ""
+) -> dict[str, str | int]:
+    return send_title_callback(url, payload, secret=secret, run_id=run_id)

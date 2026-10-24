@@ -1,8 +1,14 @@
 {
   "default": "enhanced",
+  "isolation": {
+    "description": "Authenticated x-api-server-run isolates runtime copies of catalogue fixtures, simulated orders, title changes, latency clocks and session resets. Shared catalogue templates stay read-only. The header is simulator-only.",
+    "runtime_state_per_run": ["orders", "title_versions", "latency_clocks", "events", "session_reset", "order_counters"],
+    "catalogue_fixtures_shared_readonly": true,
+    "run_header_on_infotrack": false
+  },
   "modes": {
     "enhanced": {
-      "description": "Current api-server Test behaviour. Catalogue folios synthesise titlealert without a dedicated alert capture. Distinct clientReference values mint new transactions with atomically allocated OrderIds. fileUrl keeps the catalogue fileId; PDFs resolve by that mapping. Unknown folios stay 501.",
+      "description": "Current api-server Test behaviour. Catalogue folios synthesise titlealert without a dedicated alert capture. Distinct clientReference values mint new transactions. The first OrderId reuses the catalogue id. PDFs for constructed OrderIds resolve to the original fileId. Unknown folios stay 501.",
       "synthesise_titlealert_from_catalogue": true,
       "csv_ignores_client_reference": true,
       "file_bytes_may_alias_catalogue_order": true

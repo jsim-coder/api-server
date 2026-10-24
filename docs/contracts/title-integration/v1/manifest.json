@@ -13,9 +13,11 @@
     "title_alert_callback": "/v1/title/alert/status"
   },
   "runtime": {
-    "mitigate_sequencing_policy": "alert_then_search_continue_search",
+    "mitigate_sequencing_policy": "alert_then_search_wait_ack",
     "recommended_sequencing_policy": "alert_then_search_wait_ack",
-    "simulator_mode": "enhanced"
+    "simulator_mode": "enhanced",
+    "test_run_header": "x-api-server-run",
+    "test_run_callback_field": "testRunId"
   },
   "fulfilment": {
     "json_and_document_are_separate": true,

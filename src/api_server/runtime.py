@@ -74,9 +74,16 @@ def find_order_for_reference(store: FixtureStore, run_id: str, kind: str, title_
     return None
 
 
+RUN_HEADER = "x-api-server-run"
+
+
 def run_id_from(headers: dict[str, str] | None) -> str:
     incoming = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
-    return str(incoming.get("x-api-server-run") or "default").strip() or "default"
+    return str(incoming.get(RUN_HEADER) or "default").strip() or "default"
+
+
+def run_headers(run_id: str) -> dict[str, str]:
+    return {RUN_HEADER: str(run_id or "default").strip() or "default"}
 
 
 RUN_TTL_SECONDS = 90 * 24 * 60 * 60

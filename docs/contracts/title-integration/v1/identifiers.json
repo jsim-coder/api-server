@@ -56,5 +56,11 @@
   "provider_order_lookup": {
     "key": "PROV#{spec}#{environment}#{order_type}#{provider_order_id}[#RUN#{test_run_id}]",
     "not": "ORDER#{provider_order_id}"
+  },
+  "test_run": {
+    "header": "x-api-server-run",
+    "callback_field": "testRunId",
+    "bound_to": "authenticated_organisation",
+    "never_sent_to_infotrack": true
   }
 }

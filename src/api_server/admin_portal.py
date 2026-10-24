@@ -609,8 +609,8 @@ def _webhook_post(engine: MockEngine, form: dict[str, str], token: str, *, https
     return _redirect("/admin/webhook?saved=1", https=https)
 
 
-def _post_callback(url: str, payload: str, secret: str = "") -> tuple[int, str]:
-    info = post_callback(url, payload, secret=secret)
+def _post_callback(url: str, payload: str, secret: str = "", run_id: str = "") -> tuple[int, str]:
+    info = post_callback(url, payload, secret=secret, run_id=run_id)
     if info.get("outcome") == "not_sent":
         raise urllib.error.URLError("not sent")
     return int(info.get("status") or 0), str(info.get("excerpt") or "")
@@ -618,10 +618,18 @@ def _post_callback(url: str, payload: str, secret: str = "") -> tuple[int, str]:
 
 def _deliver_callback(engine: MockEngine, run_id: str, url: str, payload: str, *, kind: str) -> tuple[int, str]:
     event_id = str(uuid.uuid4())
-    queued = {"event_id": event_id, "kind": kind, "url": url, "payload": payload, "outcome": "queued"}
+    body = payload
+    try:
+        parsed = json.loads(payload) if isinstance(payload, str) else payload
+    except json.JSONDecodeError:
+        parsed = None
+    if isinstance(parsed, dict) and run_id and not parsed.get("testRunId"):
+        parsed = {**parsed, "testRunId": run_id}
+        body = json.dumps(parsed)
+    queued = {"event_id": event_id, "kind": kind, "url": url, "payload": body, "outcome": "queued"}
     engine.store.save_event(run_id, queued)
     try:
-        result = _post_callback(url, payload, secret=engine.settings.webhook_secret)
+        result = _post_callback(url, body, secret=engine.settings.webhook_secret, run_id=run_id)
     except urllib.error.URLError:
         queued["outcome"] = "not_sent"
         engine.store.save_event(run_id, queued)

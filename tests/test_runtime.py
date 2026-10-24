@@ -278,3 +278,48 @@ def test_titlealert_reuses_title_search_data_and_period(settings, store) -> None
     assert data["changes"] == []
     later = client.get(f"/v3/api/national/titles/titlealert/{second.json()['orderId']}")
     assert later.json()["data"]["subscriptionPeriod"] == "TwelveMonth"
+
+
+def test_reset_and_latency_are_isolated_by_run(settings, store, monkeypatch) -> None:
+    from api_server.session import reset_test_session, start_test_session
+
+    _seed_title(store)
+    start_test_session(store, run_id="run-a")
+    start_test_session(store, run_id="run-b")
+    client = _client(settings, store)
+    headers_a = {"x-api-server-run": "run-a"}
+    headers_b = {"x-api-server-run": "run-b"}
+    search_a = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        headers=headers_a,
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "ISO-A"},
+    )
+    search_b = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        headers=headers_b,
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "ISO-B"},
+    )
+    order_a = str(search_a.json()["orderId"])
+    order_b = str(search_b.json()["orderId"])
+    assert store.get_order("run-a", order_a) is not None
+    assert store.get_order("run-b", order_b) is not None
+    reset_test_session(store, run_id="run-a")
+    assert store.get_order("run-a", order_a) is None
+    assert store.get_order("run-b", order_b) is not None
+
+    store.save_title_timing(0, 0)
+    store.save_title_timing(20, 1, run_id="run-b")
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr("api_server.engine.time.time", lambda: clock["now"])
+    waiting = client.get(f"/v3/api/national/titles/{order_b}", headers=headers_b)
+    assert waiting.json()["status"] == "Waiting"
+    search_a2 = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        headers=headers_a,
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "ISO-A2"},
+    )
+    ready = client.get(f"/v3/api/national/titles/{search_a2.json()['orderId']}", headers=headers_a)
+    assert ready.json()["status"] == "Complete"

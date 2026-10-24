@@ -476,10 +476,11 @@ def test_webhook_sits_between_the_route_lists_and_sends_the_payload(settings, st
     assert "The request could not be verified" in example.text
     sent: dict[str, str] = {}
 
-    def capture(url: str, payload: str, secret: str = "") -> tuple[int, str]:
+    def capture(url: str, payload: str, secret: str = "", run_id: str = "") -> tuple[int, str]:
         sent["url"] = url
         sent["payload"] = payload
         sent["secret"] = secret
+        sent["run_id"] = run_id
         return 202, '{"ok": true}'
 
     monkeypatch.setattr("api_server.admin_portal._post_callback", capture)

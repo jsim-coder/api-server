@@ -148,10 +148,10 @@ class FixtureStore:
     ) -> None:
         raise NotImplementedError
 
-    def get_title_timing(self) -> tuple[int, int]:
+    def get_title_timing(self, run_id: str = "default") -> tuple[int, int]:
         return 0, 0
 
-    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
+    def save_title_timing(self, delay_seconds: int, min_gets: int, run_id: str = "default") -> None:
         raise NotImplementedError
 
     def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
@@ -217,6 +217,7 @@ class MemoryStore(FixtureStore):
         self._titlealert_webhook_payload = ""
         self._delay_seconds = 0
         self._min_gets = 0
+        self._run_timing: dict[str, tuple[int, int]] = {}
         self._title_clocks: dict[str, dict[str, float | int]] = {}
         self._orders: dict[str, Any] = {}
         self._title_versions: dict[str, dict[int, Any]] = {}
@@ -278,12 +279,21 @@ class MemoryStore(FixtureStore):
         if titlealert_payload is not None:
             self._titlealert_webhook_payload = titlealert_payload
 
-    def get_title_timing(self) -> tuple[int, int]:
+    def get_title_timing(self, run_id: str = "default") -> tuple[int, int]:
+        overlay = self._run_timing.get(str(run_id or "").strip())
+        if overlay is not None:
+            return overlay
         return self._delay_seconds, self._min_gets
 
-    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
-        self._delay_seconds = max(0, int(delay_seconds))
-        self._min_gets = max(0, int(min_gets))
+    def save_title_timing(self, delay_seconds: int, min_gets: int, run_id: str = "default") -> None:
+        delay = max(0, int(delay_seconds))
+        gets = max(0, int(min_gets))
+        key = str(run_id or "").strip()
+        if key and key != "default":
+            self._run_timing[key] = (delay, gets)
+            return
+        self._delay_seconds = delay
+        self._min_gets = gets
 
     def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
         from api_server.runtime import ttl_epoch
@@ -354,6 +364,7 @@ class MemoryStore(FixtureStore):
         self._events = [item for item in self._events if item.get("run_id") != run_id]
         self._title_clocks = {key: value for key, value in self._title_clocks.items() if not key.startswith(prefix)}
         self._order_counters.pop(run_id, None)
+        self._run_timing.pop(run_id, None)
 
     def put_provider_file(
         self, file_id: str, content: bytes, *, filename: str = "", aliases: tuple[str, ...] = ()
@@ -448,6 +459,16 @@ class FileStore(MemoryStore):
             if isinstance(timing, dict):
                 self._delay_seconds = _as_int(timing.get("delay_seconds"), 0)
                 self._min_gets = _as_int(timing.get("min_gets"), 0)
+            run_timing = portal.get("run_timing")
+            if isinstance(run_timing, dict):
+                loaded_timing: dict[str, tuple[int, int]] = {}
+                for key, row in run_timing.items():
+                    if isinstance(row, dict):
+                        loaded_timing[str(key)] = (
+                            _as_int(row.get("delay_seconds"), 0),
+                            _as_int(row.get("min_gets"), 0),
+                        )
+                self._run_timing = loaded_timing
             clocks = portal.get("title_clocks")
             if isinstance(clocks, dict):
                 loaded: dict[str, dict[str, float | int]] = {}
@@ -548,8 +569,8 @@ class FileStore(MemoryStore):
         )
         self._write()
 
-    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
-        super().save_title_timing(delay_seconds, min_gets)
+    def save_title_timing(self, delay_seconds: int, min_gets: int, run_id: str = "default") -> None:
+        super().save_title_timing(delay_seconds, min_gets, run_id=run_id)
         self._write()
 
     def touch_title_order(self, order_id: str, *, now: float, increment_get: bool) -> tuple[float, int]:
@@ -607,6 +628,10 @@ class FileStore(MemoryStore):
                 "titlealert_payload": self._titlealert_webhook_payload,
             },
             "title_timing": {"delay_seconds": self._delay_seconds, "min_gets": self._min_gets},
+            "run_timing": {
+                key: {"delay_seconds": delay, "min_gets": gets}
+                for key, (delay, gets) in self._run_timing.items()
+            },
             "title_clocks": self._title_clocks,
             "runtime": {
                 "orders": [order.as_item() for order in self._orders.values()],
@@ -745,17 +770,38 @@ class DynamoDbStore(FixtureStore):
             }
         )
 
-    def get_title_timing(self) -> tuple[int, int]:
+    def get_title_timing(self, run_id: str = "default") -> tuple[int, int]:
+        key = str(run_id or "").strip()
+        if key and key != "default":
+            item = self.table.get_item(Key={"pk": f"RUN#{key}", "sk": "TITLE_TIMING"}).get("Item") or {}
+            if item:
+                return _as_int(item.get("delay_seconds"), 0), _as_int(item.get("min_gets"), 0)
         item = self.table.get_item(Key={"pk": "ADMIN#portal", "sk": "title_timing"}).get("Item") or {}
         return _as_int(item.get("delay_seconds"), 0), _as_int(item.get("min_gets"), 0)
 
-    def save_title_timing(self, delay_seconds: int, min_gets: int) -> None:
+    def save_title_timing(self, delay_seconds: int, min_gets: int, run_id: str = "default") -> None:
+        delay = max(0, int(delay_seconds))
+        gets = max(0, int(min_gets))
+        key = str(run_id or "").strip() or "default"
+        if key != "default":
+            from api_server.runtime import ttl_epoch
+
+            self.table.put_item(
+                Item={
+                    "pk": f"RUN#{key}",
+                    "sk": "TITLE_TIMING",
+                    "delay_seconds": delay,
+                    "min_gets": gets,
+                    "expires_at": ttl_epoch(),
+                }
+            )
+            return
         self.table.put_item(
             Item={
                 "pk": "ADMIN#portal",
                 "sk": "title_timing",
-                "delay_seconds": max(0, int(delay_seconds)),
-                "min_gets": max(0, int(min_gets)),
+                "delay_seconds": delay,
+                "min_gets": gets,
             }
         )
 

@@ -2,11 +2,13 @@ from api_server.callbacks import (
     TITLEALERT_CALLBACK_PATH,
     TITLE_CALLBACK_PATH,
     callback_url_error,
+    post_callback,
     register_callback_addresses,
     sign_mitigate_body,
     title_alert_notification,
     title_order_notification,
 )
+from api_server.runtime import RUN_HEADER
 from api_server.fixtures import FileStore, MemoryStore
 
 
@@ -31,8 +33,15 @@ def test_mitigate_signature_is_sha256_hex() -> None:
 
 
 def test_title_and_titlealert_notifications_use_infotrack_paths() -> None:
-    title = title_order_notification(order_id="307123", client_reference="REF1", state="NSW", folio="3/SP3434")
+    title = title_order_notification(
+        order_id="307123",
+        client_reference="REF1",
+        state="NSW",
+        folio="3/SP3434",
+        test_run_id="run-acme",
+    )
     assert title["orderStatus"] == "Complete"
+    assert title["testRunId"] == "run-acme"
     assert title["href"].endswith("/v3/api/national/titles/307123")
     alert = title_alert_notification(
         order_id="307201",
@@ -59,6 +68,24 @@ def test_registered_webhooks_keep_title_and_titlealert_apart() -> None:
     assert registered["title"].endswith("/v1/title/order/status")
     assert registered["titlealert"].endswith("/v1/title/alert/status")
     assert store.get_webhook()[0] == registered["title"]
+
+
+def test_post_callback_sends_run_header(monkeypatch) -> None:
+    captured: dict[str, str] = {}
+
+    class Done(Exception):
+        pass
+
+    def fake_open(request, timeout=0):  # noqa: ARG001
+        captured.update({key.lower(): value for key, value in request.header_items()})
+        raise Done()
+
+    monkeypatch.setattr("api_server.callbacks.urllib.request.build_opener", lambda *_a, **_k: type("O", (), {"open": staticmethod(fake_open)})())
+    try:
+        post_callback("http://127.0.0.1:9/hook", "{}", run_id="run-acme")
+    except Done:
+        pass
+    assert captured.get(RUN_HEADER) == "run-acme"
 
 
 def test_file_store_persists_registered_webhook_pair(tmp_path) -> None:
