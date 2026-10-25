@@ -1,6 +1,6 @@
 # InfoTrack simulator
 
-The mock exposes InfoTrack-shaped title search and title-alert routes. After admin sign-in, the portal opens the **InfoTrack simulator** at `/admin/test`. That page is the operator surface for a long-lived working copy of catalogue data.
+The mock exposes InfoTrack-shaped title search and title-alert routes. After admin sign-in, the portal opens the **InfoTrack simulator** at `/admin/test`. **Transaction Logs** are at the top of that page, at the same heading level as the simulator, and also in the header as a peer of InfoTrack simulator (`/admin/transaction-logs`). The table and details page match Mitigate admin: When, Client ID, Company, Environment, Call, Folio, Status, Details, Duration, then Request/Response Field/Value tables.
 
 Mitigate Test does not send `x-api-server-run`, so the session run id is `default`.
 
@@ -10,17 +10,9 @@ Work the first panel in order:
 
 1. **Set Webhook** — register title-order and title-alert callback addresses once (InfoTrack-style). Presets are **Mitigate local** (`http://127.0.0.1:8000/api/webhooks/infotrack_lto/...`) and **Mitigate cloud** (the Mitigate HTTP API `execute-api` URL, not the CloudFront/cybersensible website).
 2. **Reset reference data** — copy current GET title `data` from the catalogue into the session reference set and seed version 1.
-3. **Start Test Session** — enable recording of InfoTrack-shaped requests. If you previously stopped, Start resumes without wiping the log.
-4. **Stop test Session** — pause recording. Orders and the request log stay visible.
+3. **Start Test Session** — enable simulated orders and title-change workflow. If you previously stopped, Start resumes without wiping orders. Transaction logs already record without this step.
+4. **Stop test Session** — pause the simulated session. Transaction logs keep recording. Orders stay visible.
 5. **clear data** — delete simulated orders, clocks, events, and the working title copy. Registered webhook URLs are kept. Hosted DynamoDB items otherwise use a 90-day TTL.
-
-## Assets
-
-The session surface highlights:
-
-- Order files named from InfoTrack order ids, for example `2448782.pdf`
-- Mitigate session client keys such as `M1O3000002R440CC4E2CAB8485E996CE86D8F0E8A35` (fixed client id `000002`, session key `440CC4E2CAB8485E996CE86D8F0E8A35`)
-- State and folio from the request or title payload
 
 ## Auto-responding title search and title alert
 
@@ -29,7 +21,8 @@ Shared contract `title-integration/1.0` (capability `1.0.0`) records this **enha
 When `state` and `titleReference` match catalogue GET title data:
 
 - Each distinct `clientReference` is a new transaction.
-- Each new search or alert receives an atomically allocated numeric OrderId for that `x-api-server-run` (Mitigate Test uses `default`).
+- Each new search or alert receives an atomically allocated **9-digit** OrderId (`100000001` onwards) for that `x-api-server-run` (Mitigate Test uses `default`). That counter skips catalogue InfoTrack OrderIds so a capture such as `2448718` is never issued as a new transaction.
+- **Reset reference data** recopies catalogue title `data` into the session reference set. Capture OrderIds stay as they were on the fixtures. The allocated 9-digit OrderId is a separate transaction number.
 - The catalogue fixture OrderId and `fileUrl` file id stay on the simulated order as source mapping. Completed GET bodies keep the catalogue `fileUrl`; they are not rewritten to the allocated OrderId.
 - The same `clientReference` for the same operation is idempotent and keeps the issued OrderId.
 - `GET /v3/api/files/{fileId}` resolves the catalogue file id exactly. An allocated OrderId serves that same PDF only through the stored source mapping, not by stripping numeric prefixes.
@@ -57,6 +50,6 @@ Local Mitigate is typically:
 
 Cloud Mitigate uses the same paths on the HTTP API origin (`…execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto/...`). Override with `API_SERVER_MITIGATE_LOCAL_WEBHOOK` and `API_SERVER_MITIGATE_CLOUD_WEBHOOK` if those bases change.
 
-## Requests received
+## Transaction Logs
 
-While the session is recording, title POSTs and completed GETs are listed with order file, state, folio, and parsed client key. Waiting/Pending polls are omitted so the ledger stays readable.
+Title POSTs, completed GETs, file downloads, and outbound webhooks are listed newest first whether or not a test session is running. Waiting/Pending polls are omitted so the ledger stays readable. Open the document icon for the stored request and response fields. Secrets in headers are not shown. Clear data still wipes the log.

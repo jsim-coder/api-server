@@ -97,7 +97,7 @@ def test_concurrent_creation_allocates_unique_numeric_ids(settings, store) -> No
         responses = list(pool.map(create, range(8)))
     ids = [str(row.body["orderId"]) for row in responses]
     assert all(row.status == 200 for row in responses)
-    assert all(token.isdigit() for token in ids)
+    assert all(token.isdigit() and len(token) == 9 for token in ids)
     assert len(set(ids)) == 8
     assert "2448718" not in ids
     assert not any(token.endswith("2448718") and token != "2448718" for token in ids)
@@ -216,6 +216,45 @@ def test_exact_pdf_resolution_uses_source_file_mapping(settings, store) -> None:
     assert prefixed.status_code == 404
 
 
+def test_issued_order_ids_are_nine_digits_and_keep_catalogue_source(settings, store) -> None:
+    _seed_title(store)
+    client = _client(settings, store)
+    created = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "NINE-1"},
+    )
+    order_id = str(created.json()["orderId"])
+    assert order_id.isdigit()
+    assert len(order_id) == 9
+    assert int(order_id) >= 100_000_001
+    assert order_id != "2448718"
+    fetched = client.get(f"/v3/api/national/titles/{order_id}")
+    assert fetched.status_code == 200
+    assert str(fetched.json()["orderId"]) == order_id
+    stored = store.get_order("default", order_id)
+    assert stored is not None
+    assert stored.source_order_id == "2448718"
+
+
+def test_allocated_ids_skip_catalogue_infotrack_numbers(settings, store) -> None:
+    _seed_title(store)
+    store.put(
+        Fixture(
+            method="GET",
+            path_template="/v3/api/national/titles/{orderId}",
+            status=200,
+            body={"orderId": 100000001, "status": "Complete", "data": {"state": "NSW", "titleReference": "9/SKIP"}},
+            query={},
+            scenario="reserved",
+            path_params={"orderId": "100000001"},
+        )
+    )
+    token = store.allocate_order_id("default")
+    assert token == "100000002"
+    assert token != "100000001"
+
+
 def test_file_store_persists_order_counter(tmp_path) -> None:
     path = tmp_path / "store.json"
     first = FileStore(path)
@@ -237,4 +276,14 @@ def test_file_store_persists_order_counter(tmp_path) -> None:
         )
     )
     second = FileStore(path)
-    assert second.allocate_order_id("default") == "2"
+    assert second.allocate_order_id("default") == "100000002"
+
+
+def test_dynamo_order_counter_escapes_reserved_last_attribute() -> None:
+    import inspect
+
+    from api_server.fixtures import DynamoStore
+
+    source = inspect.getsource(DynamoStore.allocate_order_id)
+    assert "ExpressionAttributeNames" in source
+    assert '"#last"' in source or "'#last'" in source

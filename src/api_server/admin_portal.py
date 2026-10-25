@@ -46,6 +46,16 @@ from api_server.session import (
     start_test_session,
     stop_test_session,
     trigger_registered_alert,
+    utc_now,
+)
+from api_server.transaction_logs import (
+    CALL_LABELS,
+    clip_log_value,
+    is_loggable,
+    matches_filters,
+    newest_events,
+    public_log_detail,
+    public_log_row,
 )
 
 COOKIE_NAME = "api_server_admin"
@@ -204,6 +214,24 @@ button.danger { background: #8d1d1d; }
 .status-pill.live { background: #d9f3e4; color: #146c3a; }
 .status-pill.stopped { background: #fbe2c6; color: #8a4b00; }
 .mono { font-family: Consolas, monospace; font-size: 0.82rem; }
+.tx-filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin: 16px 0 12px; }
+.tx-filters label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; color: #0b3d6e; font-size: 0.85rem; margin: 0; }
+.tx-filters select { min-width: 180px; width: auto; }
+.tx-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; }
+.tx-call-detail { margin-top: 4px; font-weight: 400; font-size: 0.82rem; color: #1c2430; overflow-wrap: anywhere; }
+.tx-details-icon { width: 28px; height: 28px; display: inline-flex; color: #07325a; }
+.tx-details-icon svg { width: 28px; height: 28px; }
+.tx-pair { display: grid; gap: 20px; margin-top: 16px; }
+@media (min-width: 960px) { .tx-pair { grid-template-columns: 1fr 1fr; align-items: start; } }
+.tx-pair h2 { margin: 0 0 8px; font-size: 1rem; color: #111; }
+.tx-kv thead th { font-size: 0.82rem; color: #111; font-weight: 800; }
+.tx-kv.tx-request thead th { background: #e7eef6; }
+.tx-kv.tx-response thead th { background: #fff4e5; }
+.tx-kv td { vertical-align: top; overflow-wrap: anywhere; }
+.tx-kv td:first-child { width: 38%; font-weight: 700; color: #0b3d6e; }
+.status-pill.ok { background: #d9f3e4; color: #146c3a; }
+.status-pill.fail { background: #f8d4d4; color: #8d1d1d; }
+h1 { color: #111; }
 @media (max-width: 800px) {
   .order-flow { overflow-x: auto; }
   .order-flow-label { font-size: 0.72rem; }
@@ -262,6 +290,10 @@ def handle_admin(
         return _scenario_page(engine, session)
     if path_only == "/admin/scenario" and method.upper() == "POST":
         return _scenario_post(engine, form, session, https=https)
+    if path_only == "/admin/transaction-logs" and method.upper() == "GET":
+        return _transaction_logs_page(engine, query or {}, session)
+    if path_only.startswith("/admin/transaction-logs/") and method.upper() == "GET":
+        return _transaction_log_detail_page(engine, path_only.rsplit("/", 1)[-1], session)
     if path_only == "/admin/test" and method.upper() == "GET":
         return _test_page(engine, query or {}, session)
     if path_only == "/admin/test" and method.upper() == "POST":
@@ -352,7 +384,7 @@ def _routes_page(engine: MockEngine, query: dict[str, str], token: str, error: s
     {interest_table}
     <hr class="split">
     {timing}
-    <p><a class="button" href="/admin/test">InfoTrack simulator</a> <a class="button" href="/admin/webhook">Webhook</a> <a class="button" href="/admin/scenario">Scenario</a></p>
+    <p><a class="button" href="/admin/transaction-logs">Transaction Logs</a> <a class="button" href="/admin/test">InfoTrack simulator</a> <a class="button" href="/admin/webhook">Webhook</a> <a class="button" href="/admin/scenario">Scenario</a></p>
     <hr class="split">
     <h2>All APIs</h2>
     {_route_table(engine, list(engine.operations), interests, token)}
@@ -626,17 +658,50 @@ def _deliver_callback(engine: MockEngine, run_id: str, url: str, payload: str, *
     if isinstance(parsed, dict) and run_id and not parsed.get("testRunId"):
         parsed = {**parsed, "testRunId": run_id}
         body = json.dumps(parsed)
-    queued = {"event_id": event_id, "kind": kind, "url": url, "payload": body, "outcome": "queued"}
+    parsed_ref = parse_client_reference(str((parsed or {}).get("clientReference") or "") if isinstance(parsed, dict) else "")
+    path = urlparse(url).path or url
+    queued = {
+        "event_id": event_id,
+        "kind": kind,
+        "interaction": "webhook",
+        "at": utc_now(),
+        "method": "POST",
+        "path": path,
+        "url": url,
+        "payload": body,
+        "outcome": "queued",
+        "client_reference": parsed_ref["client_reference"],
+        "client_id": parsed_ref["client_id"],
+        "session_key": parsed_ref["session_key"],
+        "order_id": str((parsed or {}).get("orderId") or "") if isinstance(parsed, dict) else "",
+        "state": str((parsed or {}).get("state") or "") if isinstance(parsed, dict) else "",
+        "folio": str((parsed or {}).get("titleReference") or "") if isinstance(parsed, dict) else "",
+        "request": clip_log_value(
+            {
+                "method": "POST",
+                "path": path,
+                "query": {},
+                "path_params": {},
+                "body": parsed if isinstance(parsed, dict) else {"body": body},
+            }
+        ),
+        "response": {},
+    }
     engine.store.save_event(run_id, queued)
+    started = time.perf_counter()
     try:
         result = _post_callback(url, body, secret=engine.settings.webhook_secret, run_id=run_id)
     except urllib.error.URLError:
         queued["outcome"] = "not_sent"
+        queued["duration_ms"] = int((time.perf_counter() - started) * 1000)
         engine.store.save_event(run_id, queued)
         raise
     queued["outcome"] = "delivered" if 200 <= result[0] < 300 else "rejected"
     queued["status"] = result[0]
+    queued["status_code"] = result[0]
     queued["excerpt"] = result[1][:800]
+    queued["duration_ms"] = int((time.perf_counter() - started) * 1000)
+    queued["response"] = clip_log_value({"status_code": result[0], "body": result[1][:800]})
     engine.store.save_event(run_id, queued)
     return result
 
@@ -734,11 +799,11 @@ def _test_page(
     elif notice:
         banner = f"<p class=\"note\" role=\"status\">{html.escape(notice)}</p>"
     elif query.get("started") == "1":
-        banner = "<p class=\"note\" role=\"status\">Test session started. Incoming InfoTrack-shaped requests are being recorded.</p>"
+        banner = "<p class=\"note\" role=\"status\">Test session started. Simulated orders and title changes are active. Transaction logs keep recording regardless.</p>"
     elif query.get("reset") == "1":
         banner = "<p class=\"note\" role=\"status\">Reference data was reset from the catalogue.</p>"
     elif query.get("stopped") == "1":
-        banner = "<p class=\"note\" role=\"status\">Test session stopped. Recorded requests are kept until you clear data.</p>"
+        banner = "<p class=\"note\" role=\"status\">Test session stopped. Transaction logs keep recording until you clear data.</p>"
     elif query.get("ended") == "1":
         banner = "<p class=\"note\" role=\"status\">Session data was cleared.</p>"
     elif query.get("saved") == "1":
@@ -768,7 +833,7 @@ def _test_page(
         stopped=bool(stopped_at) or (bool(started_at) and not enabled),
     )
     if enabled:
-        status_pill = "<span class=\"status-pill live\">Recording</span>"
+        status_pill = "<span class=\"status-pill live\">Session live</span>"
     elif started_at:
         status_pill = "<span class=\"status-pill stopped\">Stopped</span>"
     else:
@@ -779,7 +844,6 @@ def _test_page(
     if client_filter:
         alerts = [order for order in alerts if parse_client_reference(str(order.client_reference or ""))["client_id"] == client_filter]
         orders = [order for order in orders if parse_client_reference(str(order.client_reference or ""))["client_id"] == client_filter]
-        events = [event for event in events if str(event.get("client_id") or parse_client_reference(str(event.get("client_reference") or ""))["client_id"]) == client_filter]
     searches = [order for order in orders if getattr(order, "kind", "") == "search"]
     alert_orders = [order for order in orders if getattr(order, "kind", "") == "alert"]
     alert_rows = "".join(_alert_row(order, token, client_filter) for order in alerts) or (
@@ -791,14 +855,18 @@ def _test_page(
     alert_observe_rows = "".join(_backend_alert_row(order) for order in reversed(alert_orders)) or (
         "<tr><td colspan=\"8\">No title alerts recorded yet.</td></tr>"
     )
-    event_rows = "".join(_interaction_row(event) for event in events) or (
-        "<tr><td colspan=\"10\">No requests recorded yet. Start a test session, then call the mock from Mitigate.</td></tr>"
+    log_section = _transaction_logs_section(
+        engine,
+        query,
+        heading=True,
+        compact=True,
     )
     body = f"""
+    {log_section}
     <section class="sim-panel">
       <h1>InfoTrack simulator</h1>
       {banner}
-      <p class="lede">Drive a local InfoTrack stand-in for Mitigate. Register the webhook, reset catalogue titles, then start a session so every title, alert, and file request is captured against order files, client keys, state and folio.</p>
+      <p class="lede">Drive a local InfoTrack stand-in for Mitigate. Register the webhook, reset catalogue titles, then start a session for simulated orders and title-change callbacks. Transaction logs record every InfoTrack-shaped call, including when no session is running.</p>
       <p>Run id <code>{html.escape(TEST_RUN_ID)}</code>. Status {status_pill}. Started {started}. Last reset {reset_at}. Reference titles: {title_count}.</p>
       <div class="sim-card">
         <h2>Configure and Start Test Session</h2>
@@ -812,12 +880,12 @@ def _test_page(
           </article>
           <article class="sim-step {flow_states['start']}">
             <h3>Start Test Session</h3>
-            <p>Enable recording. Resume keeps existing requests if you previously stopped.</p>
+            <p>Enable simulated orders and title-change workflow. Resume keeps existing orders if you previously stopped.</p>
             <form method="post" action="/admin/test">{_test_fields(token, client_filter)}<button type="submit" name="action" value="start" {"disabled" if enabled else ""}>Start Test Session</button></form>
           </article>
           <article class="sim-step {flow_states['stop']}">
             <h3>Stop test Session</h3>
-            <p>Pause recording. Order files and the request log stay on screen.</p>
+            <p>Pause the simulated session. Transaction logs keep recording. Orders stay on screen.</p>
             <form method="post" action="/admin/test">{_test_fields(token, client_filter)}<button class="quiet" type="submit" name="action" value="stop" {"disabled" if not enabled else ""}>Stop test Session</button></form>
           </article>
           <article class="sim-step {flow_states['clear']}">
@@ -827,11 +895,6 @@ def _test_page(
           </article>
         </div>
         <p class="note">Title-order presets are Mitigate local and Mitigate cloud. Title-alert uses the matching <span class="mono">{html.escape(TITLEALERT_CALLBACK_PATH)}</span> path.</p>
-      </div>
-      <div class="sim-card">
-        <h2>Session assets</h2>
-        <p>Use these when you need a filename, Mitigate client key, state or folio from the live session.</p>
-        {_asset_chips(events, alerts)}
       </div>
       <div class="sim-card">
         <h2>Observe as backend</h2>
@@ -869,11 +932,6 @@ def _test_page(
     <div class="wrap"><table>
       <thead><tr><th>Title</th><th>Client reference</th><th>Alert order</th><th>Field</th><th></th></tr></thead>
       <tbody>{alert_rows}</tbody>
-    </table></div>
-    <h2>Requests received</h2>
-    <div class="wrap"><table>
-      <thead><tr><th>When</th><th>Kind</th><th>Method</th><th>Order file</th><th>State</th><th>Folio</th><th>Client id</th><th>Session key</th><th>Client reference</th><th>Status</th></tr></thead>
-      <tbody>{event_rows}</tbody>
     </table></div>
     {result_html}
     <p class="note"><a href="/admin/scenario">Advanced JSON scenario</a> still pastes a full version-2 body.</p>
@@ -953,67 +1011,6 @@ def _webhook_step(token: str, url: str, titlealert_url: str, client: str = "") -
               <p><button type="submit" name="action" value="save-webhook">Set Webhook</button></p>
             </form>
     """
-
-
-def _asset_chips(events: list[dict[str, Any]], alerts: list[Any]) -> str:
-    files: list[str] = []
-    states: list[str] = []
-    folios: list[str] = []
-    keys: list[dict[str, str]] = []
-    seen_files: set[str] = set()
-    seen_states: set[str] = set()
-    seen_folios: set[str] = set()
-    seen_keys: set[str] = set()
-
-    def remember(event: dict[str, Any]) -> None:
-        file_name = str(event.get("file_name") or "")
-        order_id = str(event.get("order_id") or "")
-        if not file_name and order_id and order_id.isdigit():
-            file_name = f"{order_id}.pdf"
-        if file_name and file_name not in seen_files:
-            seen_files.add(file_name)
-            files.append(file_name)
-        state, folio = split_title_key(str(event.get("title_key") or ""))
-        state = str(event.get("state") or state)
-        folio = str(event.get("folio") or folio)
-        if state and state not in seen_states:
-            seen_states.add(state)
-            states.append(state)
-        if folio and folio not in seen_folios:
-            seen_folios.add(folio)
-            folios.append(folio)
-        parsed = parse_client_reference(str(event.get("client_reference") or ""))
-        if parsed["client_id"] and parsed["client_reference"] not in seen_keys:
-            seen_keys.add(parsed["client_reference"])
-            keys.append(parsed)
-
-    for event in events:
-        remember(event)
-    for order in alerts:
-        remember(
-            {
-                "order_id": getattr(order, "order_id", ""),
-                "client_reference": getattr(order, "client_reference", ""),
-                "title_key": getattr(order, "title_key", ""),
-            }
-        )
-    if not files and not keys and not states and not folios:
-        return "<p class=\"note\">Assets appear here after the session records a request. Typical pieces are an order file such as <code>2448782.pdf</code>, a client key <code>M1O3000002R…</code>, plus state and folio.</p>"
-    chips = []
-    for name in files[:8]:
-        chips.append(f"<span class=\"chip\"><span>Order file</span><code>{html.escape(name)}</code></span>")
-    for item in keys[:8]:
-        chips.append(
-            "<span class=\"chip\"><span>Client key</span>"
-            f"<code>{html.escape(item['client_reference'])}</code></span>"
-            f"<span class=\"chip\"><span>Client id</span><code>{html.escape(item['client_id'])}</code></span>"
-            f"<span class=\"chip\"><span>Session key</span><code>{html.escape(item['session_key'])}</code></span>"
-        )
-    for state in states[:8]:
-        chips.append(f"<span class=\"chip\"><span>State</span><code>{html.escape(state)}</code></span>")
-    for folio in folios[:8]:
-        chips.append(f"<span class=\"chip\"><span>Folio</span><code>{html.escape(folio)}</code></span>")
-    return f"<div class=\"chip-row\">{''.join(chips)}</div>"
 
 
 def _client_options(events: list[dict[str, Any]], orders: list[Any], alerts: list[Any]) -> list[tuple[str, str]]:
@@ -1112,30 +1109,207 @@ def _alert_row(order: Any, token: str, client: str = "") -> str:
     )
 
 
-def _interaction_row(event: dict[str, Any]) -> str:
-    kind = str(event.get("interaction") or event.get("kind") or "")
-    parsed = parse_client_reference(str(event.get("client_reference") or ""))
-    state, folio = split_title_key(str(event.get("title_key") or ""))
-    state = str(event.get("state") or state)
-    folio = str(event.get("folio") or folio)
-    file_name = str(event.get("file_name") or "")
-    if not file_name:
-        order_id = str(event.get("order_id") or "")
-        file_name = f"{order_id}.pdf" if order_id and order_id.isdigit() else order_id
+DETAILS_ICON = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    '<path d="M7 4h7.2L19 8.8V20a1.4 1.4 0 0 1-1.4 1.4H7A1.4 1.4 0 0 1 5.6 20V5.4A1.4 1.4 0 0 1 7 4z" '
+    'fill="none" stroke="currentColor" stroke-width="1.7"/>'
+    '<path d="M14.2 4.2V9h4.6" fill="none" stroke="currentColor" stroke-width="1.7"/>'
+    '<path d="M8.4 12.4h7.2M8.4 15.6h5.2M8.4 18.6h3.6" fill="none" stroke="currentColor" '
+    'stroke-width="1.7" stroke-linecap="round"/></svg>'
+)
+
+
+def _listed_log_rows(engine: MockEngine, query: dict[str, str]) -> tuple[list[dict[str, Any]], int, int, bool, bool]:
+    client_id = str(query.get("client") or query.get("client_id") or "").strip()
+    call_kind = str(query.get("call") or "").strip()
+    offset = max(0, _as_int(query.get("offset"), 0))
+    limit = min(100, max(1, _as_int(query.get("limit"), 40)))
+    events = newest_events(
+        [event for event in engine.store.list_events(TEST_RUN_ID) if is_loggable(event)]
+    )
+    rows = []
+    for event in events:
+        row = public_log_row(event)
+        if matches_filters(row, client_id=client_id, call_kind=call_kind):
+            rows.append(row)
+    page = rows[offset : offset + limit]
+    return page, len(rows), offset, offset > 0, offset + limit < len(rows)
+
+
+def _transaction_logs_page(engine: MockEngine, query: dict[str, str], token: str) -> MockResponse:
+    body = _transaction_logs_section(engine, query, heading=True, compact=False)
+    return _page(200, _layout("Transaction Logs", body, signed_in=True, token=token, simulator=True))
+
+
+def _transaction_log_detail_page(engine: MockEngine, event_id: str, token: str) -> MockResponse:
+    wanted = str(event_id or "").strip()
+    event = engine.store.get_event(TEST_RUN_ID, wanted) if wanted else None
+    if event is None:
+        body = (
+            "<h1>Transaction details</h1>"
+            "<p class=\"error\" role=\"alert\">That transaction log was not found.</p>"
+            "<p><a class=\"button\" href=\"/admin/transaction-logs\">Back to Transaction Logs</a></p>"
+        )
+        return _page(404, _layout("Transaction details", body, signed_in=True, token=token, simulator=True))
+    detail = public_log_detail(event)
+    folio = " ".join(part for part in (detail.get("state"), detail.get("folio_reference")) if part)
+    status_line = " · ".join(
+        part
+        for part in (
+            str(detail.get("company") or ""),
+            str(detail.get("environment_label") or ""),
+            folio,
+            str(detail.get("created_at") or ""),
+            f"HTTP {detail['status_code']}" if detail.get("status_code") else "",
+        )
+        if part
+    )
+    body = f"""
+    <p class="note"><a href="/admin/transaction-logs">Back to Transaction Logs</a></p>
+    <h1>{html.escape(str(detail.get("label") or "Transaction details"))}</h1>
+    <p class="lede">{html.escape(status_line)}</p>
+    <div class="tx-pair">
+      <section>
+        <h2>Request</h2>
+        <div class="wrap"><table class="tx-kv tx-request">
+          <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+          <tbody>{_kv_rows(detail.get("request_rows"))}</tbody>
+        </table></div>
+      </section>
+      <section>
+        <h2>Response</h2>
+        <div class="wrap"><table class="tx-kv tx-response">
+          <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+          <tbody>{_kv_rows(detail.get("response_rows"))}</tbody>
+        </table></div>
+      </section>
+    </div>
+    """
+    return _page(200, _layout(str(detail.get("label") or "Transaction details"), body, signed_in=True, token=token, simulator=True))
+
+
+def _transaction_logs_section(
+    engine: MockEngine,
+    query: dict[str, str],
+    *,
+    heading: bool,
+    compact: bool,
+) -> str:
+    client_id = str(query.get("client") or query.get("client_id") or "").strip()
+    call_kind = str(query.get("call") or "").strip()
+    page, total, offset, has_prev, has_more = _listed_log_rows(engine, query)
+    clients = sorted(
+        {
+            str(event.get("client_id") or "")
+            for event in engine.store.list_events(TEST_RUN_ID)
+            if is_loggable(event) and str(event.get("client_id") or "")
+        }
+    )
+    client_options = ['<option value="">All clients</option>']
+    for item in clients:
+        selected = " selected" if item == client_id else ""
+        client_options.append(
+            f'<option value="{html.escape(item)}"{selected}>{html.escape(item)}</option>'
+        )
+    call_options = ['<option value="">All calls</option>']
+    for key, label in CALL_LABELS.items():
+        if key == "other":
+            continue
+        selected = " selected" if key == call_kind else ""
+        call_options.append(
+            f'<option value="{html.escape(key)}"{selected}>{html.escape(label)}</option>'
+        )
+    action = "/admin/test" if compact else "/admin/transaction-logs"
+    rows = "".join(_tx_log_row(row) for row in page) or (
+        "<tr><td colspan=\"9\">No requests recorded yet. Start a test session, then call the mock from Mitigate.</td></tr>"
+    )
+    from_n = offset + 1 if page else 0
+    to_n = offset + len(page)
+    errors = sum(1 for row in page if not row.get("ok"))
+    pager = ""
+    if not compact:
+        prev_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "offset": str(max(0, offset - 40))}.items() if v})
+        next_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "offset": str(offset + 40)}.items() if v})
+        back = f'<a class="button quiet" href="/admin/transaction-logs?{html.escape(prev_q)}">Back</a>' if has_prev else ""
+        more = f'<a class="button quiet" href="/admin/transaction-logs?{html.escape(next_q)}">Load more</a>' if has_more else ""
+        pager = f'<p class="tx-summary">{back} {more}</p>'
+    else:
+        pager = '<p class="note"><a href="/admin/transaction-logs">Open full Transaction Logs</a></p>'
+    title = "<h1>Transaction Logs</h1>" if heading else "<h2>Transaction Logs</h2>"
+    return f"""
+    <section class="sim-card">
+      {title}
+      <p class="lede">Incoming InfoTrack-shaped calls and outbound Mitigate webhooks. Calls are recorded whether or not a test session is running. Filter by client ID to follow one company’s search, poll, alert, file, and webhook traffic in time order.</p>
+      <form method="get" action="{action}" class="tx-filters">
+        <label>Client ID <select name="client">{''.join(client_options)}</select></label>
+        <label>Call <select name="call">{''.join(call_options)}</select></label>
+        <button type="submit">Apply filters</button>
+      </form>
+      <div class="tx-summary">
+        <span class="status-pill">{total} matching</span>
+        <span class="status-pill {'fail' if errors else 'ok'}">{errors} unsuccessful</span>
+        <span class="note">Newest first. Showing {from_n}–{to_n}.</span>
+      </div>
+      <div class="wrap"><table>
+        <thead><tr>
+          <th scope="col">When</th><th scope="col">Client ID</th><th scope="col">Company</th>
+          <th scope="col">Environment</th><th scope="col">Call</th><th scope="col">Folio</th>
+          <th scope="col">Status</th><th scope="col">Details</th><th scope="col">Duration</th>
+        </tr></thead>
+        <tbody>{rows}</tbody>
+      </table></div>
+      {pager}
+    </section>
+    """
+
+
+def _tx_log_row(row: dict[str, Any]) -> str:
+    folio = " ".join(part for part in (row.get("state"), row.get("folio_reference")) if part) or "—"
+    extra = " · ".join(
+        part
+        for part in (
+            f"Order id {row['client_reference']}" if row.get("client_reference") else "",
+            f"Provider {row['provider_order_id']}" if row.get("provider_order_id") else "",
+            f"{row.get('method') or ''} {row.get('path') or ''}".strip(),
+            str(row.get("error") or ""),
+        )
+        if part
+    )
+    extra_html = f'<div class="tx-call-detail">{html.escape(extra)}</div>' if extra else ""
+    status = str(row.get("status_code") or "Failed")
+    tone = "ok" if row.get("ok") else "fail"
+    duration = f"{row['duration_ms']} ms" if row.get("duration_ms") else "—"
+    href = "/admin/transaction-logs/" + html.escape(str(row.get("event_id") or ""))
     return (
         "<tr>"
-        f"<td>{html.escape(str(event.get('at') or ''))}</td>"
-        f"<td>{html.escape(kind)}</td>"
-        f"<td>{html.escape(str(event.get('method') or ''))}</td>"
-        f"<td class=\"mono\">{html.escape(file_name)}</td>"
-        f"<td>{html.escape(state)}</td>"
+        f"<td>{html.escape(str(row.get('created_at') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('client_id') or '—'))}</td>"
+        f"<td>{html.escape(str(row.get('company') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('environment_label') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('label') or ''))}{extra_html}</td>"
         f"<td>{html.escape(folio)}</td>"
-        f"<td class=\"mono\">{html.escape(parsed['client_id'] or event.get('client_id') or '')}</td>"
-        f"<td class=\"mono\">{html.escape(parsed['session_key'] or event.get('session_key') or '')}</td>"
-        f"<td class=\"mono\">{html.escape(parsed['client_reference'])}</td>"
-        f"<td>{html.escape(str(event.get('order_status') or event.get('outcome') or event.get('status_code') or ''))}</td>"
+        f"<td><span class=\"status-pill {tone}\">{html.escape(status)}</span></td>"
+        f"<td><a class=\"tx-details-icon\" href=\"{href}\" title=\"Call details\" aria-label=\"Open call details\">{DETAILS_ICON}</a></td>"
+        f"<td>{html.escape(duration)}</td>"
         "</tr>"
     )
+
+
+def _kv_rows(rows: Any) -> str:
+    if not isinstance(rows, list) or not rows:
+        return "<tr><td colspan=\"2\">No fields stored for this side of the call.</td></tr>"
+    return "".join(
+        f"<tr><td>{html.escape(str(row.get('field') or ''))}</td><td>{html.escape(str(row.get('value') or ''))}</td></tr>"
+        for row in rows
+        if isinstance(row, dict)
+    )
+
+
+def _as_int(value: Any, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def _test_redirect(*, https: bool, client: str = "", **flags: str) -> MockResponse:
@@ -2163,6 +2337,7 @@ def _layout(title: str, body: str, *, signed_in: bool, token: str = "", simulato
     if signed_in:
         nav = (
             "<nav>"
+            "<a class=\"button test-nav\" href=\"/admin/transaction-logs\">Transaction Logs</a>"
             "<a class=\"button test-nav\" href=\"/admin/test\">InfoTrack simulator</a>"
             "<a href=\"/admin\">Routes</a>"
             "<a href=\"/admin/webhook\">Webhook</a>"

@@ -13,6 +13,7 @@ from api_server.captures import POST_GET_TEMPLATES
 from api_server.fixtures import Fixture, FixtureStore
 from api_server.matching import AmbiguousMatch
 from api_server.openapi_load import Operation, extract_path_params, load_specs, match_operation, operations_from_specs
+from api_server.address_clone import materialise_address_search
 from api_server.runtime import (
     coerce_order_id,
     create_order_from_fixture,
@@ -23,11 +24,13 @@ from api_server.runtime import (
     title_key,
 )
 from api_server.session import classify_interaction, parse_client_reference, should_record_interaction, utc_now
+from api_server.transaction_logs import clip_log_value, public_headers
 from api_server.settings import Settings
 
 COMPAT_PREFIXES = ("/service/au-api",)
 
 POST_TITLES = "/v3/api/national/titles"
+POST_ADDRESS = "/v3/api/national/titles/address"
 GET_TITLE = "/v3/api/national/titles/{orderId}"
 GET_FILE = "/v3/api/files/{orderId}"
 LATENCY_POST = {
@@ -125,6 +128,8 @@ class MockEngine:
                 )
         is_title_search = operation.path_template == POST_TITLES
         is_title_alert = operation.path_template == "/v3/api/national/titles/titlealert"
+        is_address_search = operation.path_template == POST_ADDRESS
+        cloned_address_get = None
         catalogue = find_catalogue_title(
             self.store,
             str(incoming_query.get("state") or request_body.get("state") or ""),
@@ -156,6 +161,16 @@ class MockEngine:
                 query=incoming_query,
                 scenario="catalogue-title",
             )
+        if fixture is None and is_address_search and operation.method.upper() == "POST":
+            cloned = materialise_address_search(
+                self.store,
+                run_id=run_id,
+                query=incoming_query,
+                request=request_body,
+                files_dir=Path(self.settings.title_files_dir),
+            )
+            fixture = cloned.post
+            cloned_address_get = cloned.get
         if fixture is None:
             if is_title_alert:
                 return _error(
@@ -173,9 +188,16 @@ class MockEngine:
             captured_id = str((fixture.body or {}).get("orderId") or "") if isinstance(fixture.body, dict) else ""
             if catalogue is not None:
                 captured_id = catalogue.order_id
-            kind = "alert" if "titlealert" in operation.path_template else "search"
+            if "titlealert" in operation.path_template:
+                kind = "alert"
+            elif is_address_search:
+                kind = "address"
+            else:
+                kind = "search"
             if kind == "search" and catalogue is not None:
                 get_fixture = catalogue.fixture
+            elif cloned_address_get is not None:
+                get_fixture = cloned_address_get
             else:
                 get_fixture = _lookup_get_fixture(self.store, get_template, captured_id)
             folio = str(request_body.get("titleReference") or "")
@@ -200,13 +222,13 @@ class MockEngine:
                 data = copy.deepcopy(catalogue.data)
                 self.store.put_title_version(run_id, key, 1, data)
                 version = 1
-            if data is None and get_fixture and isinstance(get_fixture.body, dict):
+            if data is None and kind == "search" and get_fixture and isinstance(get_fixture.body, dict):
                 data = copy.deepcopy(get_fixture.body.get("data"))
                 if data is not None:
                     self.store.put_title_version(run_id, key, 1, data)
                     version = 1
             source_id = catalogue.order_id if catalogue is not None else captured_id
-            assigned_id = self.store.allocate_order_id(run_id) if kind in {"search", "alert"} else None
+            assigned_id = self.store.allocate_order_id(run_id) if kind in {"search", "alert", "address"} else None
             source_file = source_file_id_from_body(get_fixture.body if get_fixture is not None else None)
             order = create_order_from_fixture(
                 run_id=run_id,
@@ -222,6 +244,8 @@ class MockEngine:
                 source_order_id=source_id,
                 source_file_id=source_file,
             )
+            if kind == "address":
+                order.skip_latency = True
             self.store.save_order(order)
             response = MockResponse(status=fixture.status, body=order.post_body, headers=JSON_HEADERS)
             return self._apply_title_latency(
@@ -278,11 +302,9 @@ class MockEngine:
         headers: dict[str, str] | None,
         body: Any,
         response: MockResponse,
+        duration_ms: int = 0,
     ) -> None:
         run_id = run_id_from(headers)
-        session = self.store.get_session(run_id)
-        if not session.get("enabled"):
-            return
         if not should_record_interaction(method, path, response.body):
             return
         request_body = body if isinstance(body, dict) else {}
@@ -311,6 +333,15 @@ class MockEngine:
         source_id = str(getattr(simulated, "source_order_id", "") or "") if simulated is not None else ""
         file_stem = source_file or source_id or ("".join(ch for ch in order_id if ch.isdigit()) or order_id)
         file_name = f"{file_stem}.pdf" if file_stem else ""
+        path_only = path.split("?", 1)[0]
+        stored_body: Any
+        if response.raw:
+            size = len(response.body) if isinstance(response.body, (bytes, str)) else 0
+            stored_body = f"<{size} bytes>"
+        elif isinstance(response.body, dict):
+            stored_body = response.body
+        else:
+            stored_body = response.body
         self.store.save_event(
             run_id,
             {
@@ -319,8 +350,9 @@ class MockEngine:
                 "interaction": classify_interaction(method, path),
                 "at": utc_now(),
                 "method": method.upper(),
-                "path": path.split("?", 1)[0],
+                "path": path_only,
                 "status_code": response.status,
+                "duration_ms": max(0, int(duration_ms or 0)),
                 "order_status": str(response_body.get("status") or response_body.get("orderStatus") or ""),
                 "order_id": order_id,
                 "file_name": file_name,
@@ -330,6 +362,22 @@ class MockEngine:
                 "state": state.upper(),
                 "folio": folio,
                 "title_key": title_key(state, folio) if folio else "",
+                "request": clip_log_value(
+                    {
+                        "method": method.upper(),
+                        "path": path_only,
+                        "query": dict(query or {}),
+                        "path_params": {},
+                        "headers": public_headers(headers),
+                        "body": request_body,
+                    }
+                ),
+                "response": clip_log_value(
+                    {
+                        "status_code": response.status,
+                        "body": stored_body,
+                    }
+                ),
             },
         )
 

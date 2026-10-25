@@ -174,6 +174,19 @@ def test_session_records_client_title_calls(settings, store) -> None:
     assert any(event.get("client_reference") == "LOG-1" for event in store.list_events("default"))
 
 
+def test_transaction_logs_record_without_test_session(settings, store) -> None:
+    _seed_title(store)
+    client = _client(settings, store)
+    assert not store.get_session("default").get("enabled")
+    posted = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "NO-SESSION"},
+    )
+    assert posted.status_code == 200
+    assert any(event.get("client_reference") == "NO-SESSION" for event in store.list_events("default"))
+
+
 def test_file_store_keeps_session_until_cleared(settings, tmp_path) -> None:
     path = tmp_path / "store.json"
     store = FileStore(path)
@@ -192,6 +205,11 @@ def test_infotrack_test_control_panel(settings, store) -> None:
     assert "InfoTrack simulator" in home.text
     page = client.get("/admin/test")
     assert page.status_code == 200
+    main = page.text.split("<main>", 1)[-1]
+    assert main.find("<h1>Transaction Logs</h1>") < main.find("<h1>InfoTrack simulator</h1>")
+    assert 'href="/admin/transaction-logs"' in page.text
+    assert "When" in page.text
+    assert "Duration" in page.text
     assert "Configure and Start Test Session" in page.text
     assert "Start Test Session" in page.text
     assert "Observe as backend" in page.text
@@ -204,7 +222,8 @@ def test_infotrack_test_control_panel(settings, store) -> None:
     assert started.status_code == 303
     assert started.headers["location"].endswith("/admin/test?started=1")
     panel = client.get("/admin/test")
-    assert "Recording" in panel.text
+    assert "Session live" in panel.text
+    assert "Session assets" not in panel.text
     assert "Reset reference data" in panel.text
     assert "https://dbonyecxm6.execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
     assert "http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
@@ -242,13 +261,53 @@ def test_stop_keeps_data_and_clear_wipes(settings, store) -> None:
     assert session["enabled"] is False
     assert any(event.get("client_id") == "000002" for event in store.list_events("default"))
     assert any(event.get("file_name", "").endswith(".pdf") for event in store.list_events("default"))
-    ignored = client.post(
+    after_stop = client.post(
         "/v3/api/national/titles",
         params={"state": "NSW"},
         json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "AFTER-STOP"},
     )
-    assert ignored.status_code == 200
-    assert not any(event.get("client_reference") == "AFTER-STOP" for event in store.list_events("default"))
+    assert after_stop.status_code == 200
+    assert any(event.get("client_reference") == "AFTER-STOP" for event in store.list_events("default"))
     end_test_session(store)
     assert store.list_events("default") == []
     assert store.list_reference_titles("default") == {}
+
+
+def test_transaction_logs_match_mitigate_admin_format(settings, store) -> None:
+    _seed_title(store)
+    start_test_session(store)
+    client, _token = _portal(settings, store)
+    posted = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={
+            "titleType": "CertificateOfTitle",
+            "titleReference": "3/SP3434",
+            "clientReference": "M1O3000002R440CC4E2CAB8485E996CE86D8F0E8A35",
+        },
+        headers={"Authorization": "ApiKey super-secret-token"},
+    )
+    assert posted.status_code == 200
+    logs = client.get("/admin/transaction-logs")
+    assert logs.status_code == 200
+    assert "Title search" in logs.text
+    assert "000002" in logs.text
+    assert "Mitigate" in logs.text
+    assert ">Test<" in logs.text
+    assert "3/SP3434" in logs.text
+    assert "Open call details" in logs.text
+    event_id = next(
+        event["event_id"]
+        for event in store.list_events("default")
+        if event.get("interaction") == "search"
+    )
+    detail = client.get(f"/admin/transaction-logs/{event_id}")
+    assert detail.status_code == 200
+    assert "Transaction details" in detail.text or "Title search" in detail.text
+    assert "<th scope=\"col\">Field</th>" in detail.text
+    assert "<th scope=\"col\">Value</th>" in detail.text
+    assert "titleReference" in detail.text
+    assert "super-secret-token" not in detail.text
+    missing = client.get("/admin/transaction-logs/not-a-real-event")
+    assert missing.status_code == 404
+    assert "not found" in missing.text.lower()

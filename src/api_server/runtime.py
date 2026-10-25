@@ -12,10 +12,39 @@ from api_server.fixtures import Fixture, FixtureStore
 
 
 GET_TITLE_TEMPLATE = "/v3/api/national/titles/{orderId}"
+GET_ALERT_TEMPLATE = "/v3/api/national/titles/titlealert/{orderId}"
+ORDER_ID_DIGITS = 9
+ORDER_ID_BASE = 10 ** (ORDER_ID_DIGITS - 1)
 
 
 def new_order_id() -> int:
-    return 100_000_000 + secrets.randbelow(900_000_000)
+    return ORDER_ID_BASE + secrets.randbelow(9 * ORDER_ID_BASE)
+
+
+def allocated_order_id(sequence: int) -> str:
+    """Nine-digit OrderId from an atomic counter. Sequence 1 is 100000001."""
+    n = max(int(sequence or 0), 1)
+    token = str(ORDER_ID_BASE + n)
+    if len(token) != ORDER_ID_DIGITS:
+        raise ValueError(f"Allocated OrderId must be {ORDER_ID_DIGITS} digits.")
+    return token
+
+
+def reserved_catalogue_order_ids(store: FixtureStore) -> set[str]:
+    """Capture/catalogue InfoTrack ids. Reset copies title data, not these numbers."""
+    reserved: set[str] = set()
+    for template in (GET_TITLE_TEMPLATE, GET_ALERT_TEMPLATE):
+        try:
+            rows = store.list_for_route("GET", template)
+        except NotImplementedError:
+            continue
+        for fixture in rows:
+            body = fixture.body if isinstance(fixture.body, dict) else {}
+            for value in (fixture.path_params.get("orderId"), body.get("orderId")):
+                token = str(value or "").strip()
+                if token:
+                    reserved.add(token)
+    return reserved
 
 
 def coerce_order_id(value: int | str | None) -> int | str:

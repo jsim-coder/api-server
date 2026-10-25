@@ -183,6 +183,14 @@ class FixtureStore:
     def list_events(self, run_id: str) -> list[dict[str, Any]]:
         return []
 
+    def get_event(self, run_id: str, event_id: str) -> dict[str, Any] | None:
+        wanted = str(event_id or "")
+        found = None
+        for item in self.list_events(run_id):
+            if str(item.get("event_id") or "") == wanted:
+                found = item
+        return dict(found) if found else None
+
     def get_session(self, run_id: str) -> dict[str, Any]:
         return {}
 
@@ -234,12 +242,19 @@ class MemoryStore(FixtureStore):
         return None
 
     def allocate_order_id(self, run_id: str) -> str:
+        from api_server.runtime import allocated_order_id, reserved_catalogue_order_ids
+
         key = str(run_id or "default").strip() or "default"
+        reserved = reserved_catalogue_order_ids(self)
         with self._lock:
-            next_id = int(self._order_counters.get(key) or 0) + 1
-            self._order_counters[key] = next_id
-            self._persist()
-            return str(next_id)
+            current = int(self._order_counters.get(key) or 0)
+            while True:
+                current += 1
+                token = allocated_order_id(current)
+                if token not in reserved:
+                    self._order_counters[key] = current
+                    self._persist()
+                    return token
 
     def list_interests(self) -> list[str]:
         return list(self._interests)
@@ -343,6 +358,14 @@ class MemoryStore(FixtureStore):
 
     def list_events(self, run_id: str) -> list[dict[str, Any]]:
         return [item for item in self._events if item.get("run_id") == run_id]
+
+    def get_event(self, run_id: str, event_id: str) -> dict[str, Any] | None:
+        wanted = str(event_id or "")
+        found = None
+        for item in self._events:
+            if item.get("run_id") == run_id and str(item.get("event_id") or "") == wanted:
+                found = item
+        return dict(found) if found else None
 
     def get_session(self, run_id: str) -> dict[str, Any]:
         return dict(self._sessions.get(run_id) or {})
@@ -827,19 +850,26 @@ class DynamoDbStore(FixtureStore):
     def allocate_order_id(self, run_id: str) -> str:
         from decimal import Decimal
 
-        from api_server.runtime import ttl_epoch
+        from api_server.runtime import allocated_order_id, reserved_catalogue_order_ids, ttl_epoch
 
         key = str(run_id or "default").strip() or "default"
-        item = (
-            self.table.update_item(
-                Key={"pk": f"RUN#{key}", "sk": "COUNTER#ORDER"},
-                UpdateExpression="ADD last :one SET expires_at = :ttl",
-                ExpressionAttributeValues={":one": Decimal("1"), ":ttl": Decimal(str(ttl_epoch()))},
-                ReturnValues="ALL_NEW",
-            ).get("Attributes")
-            or {}
-        )
-        return str(_as_int(item.get("last"), 0) or 0)
+        reserved = reserved_catalogue_order_ids(self)
+        token = ""
+        for _ in range(64):
+            item = (
+                self.table.update_item(
+                    Key={"pk": f"RUN#{key}", "sk": "COUNTER#ORDER"},
+                    UpdateExpression="ADD #last :one SET expires_at = :ttl",
+                    ExpressionAttributeNames={"#last": "last"},
+                    ExpressionAttributeValues={":one": Decimal("1"), ":ttl": Decimal(str(ttl_epoch()))},
+                    ReturnValues="ALL_NEW",
+                ).get("Attributes")
+                or {}
+            )
+            token = allocated_order_id(_as_int(item.get("last"), 0))
+            if token not in reserved:
+                return token
+        return token
 
     def save_order(self, order: Any) -> None:
         from api_server.runtime import ttl_epoch
@@ -942,6 +972,20 @@ class DynamoDbStore(FixtureStore):
             if isinstance(payload, dict):
                 events.append(payload)
         return events
+
+    def get_event(self, run_id: str, event_id: str) -> dict[str, Any] | None:
+        wanted = str(event_id or "").strip()
+        if not wanted:
+            return None
+        item = self.table.get_item(
+            Key={"pk": f"RUN#{run_id}", "sk": f"EVENT#{wanted}"},
+            ConsistentRead=True,
+        ).get("Item") or {}
+        raw = item.get("body_json")
+        if not raw:
+            return None
+        payload = json.loads(raw)
+        return payload if isinstance(payload, dict) else None
 
     def get_session(self, run_id: str) -> dict[str, Any]:
         item = self.table.get_item(Key={"pk": f"RUN#{run_id}", "sk": "SESSION"}).get("Item") or {}
@@ -1089,6 +1133,9 @@ def _as_int(value: Any, default: int = 0) -> int:
         return max(0, int(value))
     except (TypeError, ValueError):
         return default
+
+
+DynamoStore = DynamoDbStore
 
 
 def build_store(*, kind: str, path: Path, table_name: str, region: str) -> FixtureStore:
