@@ -162,7 +162,7 @@ def test_compat_prefix_and_ambiguous_nested_address(settings, store) -> None:
         params={"state": "NSW"},
         json={"streetName": "Good", "streetNumber": {"streetNumberFrom": "49"}},
     )
-    assert clash.status_code == 409
+    assert clash.status_code == 200
 
 
 def test_title_version_change_is_isolated_by_run(settings, store) -> None:

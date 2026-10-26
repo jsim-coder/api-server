@@ -88,6 +88,49 @@ def test_same_unknown_address_reuses_cloned_folio(settings, store: MemoryStore) 
     assert folio_one == folio_two
 
 
+def test_cloned_folio_title_and_alert_posts_are_not_ambiguous(settings, store: MemoryStore) -> None:
+    client = _client(settings, store)
+    created = client.post(
+        "/v3/api/national/titles/address",
+        params={"state": "NSW"},
+        json={
+            "streetNumber": {"streetNumberFrom": "12"},
+            "streetName": "Clash",
+            "streetType": "Street",
+            "suburb": "Newtown",
+            "postCode": "2042",
+            "clientReference": "CLONECLASH",
+            "autoOrderPrimaryTitle": False,
+        },
+    )
+    folio = client.get(f"/v3/api/national/titles/address/{created.json()['orderId']}").json()["data"][
+        "streetAddresses"
+    ][0]["titleReferences"][0]["titleReference"]
+    search = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": folio, "clientReference": "SEARCHCLONE"},
+    )
+    assert search.status_code == 200
+    alert = client.post(
+        "/v3/api/national/titles/titlealert",
+        params={"state": "NSW"},
+        json={
+            "titleType": "CertificateOfTitle",
+            "titleReference": folio,
+            "clientReference": "ALERTCLONE",
+            "subscriptionPeriod": "ThreeMonth",
+        },
+    )
+    assert alert.status_code == 200
+    original = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "ORIGINALS"},
+    )
+    assert original.status_code == 200
+
+
 def test_known_address_capture_is_unchanged(settings, store: MemoryStore) -> None:
     client = _client(settings, store)
     created = client.post(

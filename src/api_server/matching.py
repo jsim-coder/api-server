@@ -57,8 +57,16 @@ def nested_constraint_count(value: Any) -> int:
     return 1
 
 
+def _fixture_rank(row) -> tuple:
+    from api_server.fixtures import constraint_count
+
+    scenario = str(getattr(row, "scenario", "") or "")
+    preferred = 0 if scenario.startswith("clone-") or scenario in {"catalogue-title", "address-clone"} else 1
+    return (-constraint_count(row), preferred, scenario)
+
+
 def select_fixture(rows, path_params, query, request):
-    from api_server.fixtures import _satisfies, constraint_count
+    from api_server.fixtures import _satisfies
 
     matches = [
         row
@@ -69,9 +77,5 @@ def select_fixture(rows, path_params, query, request):
     ]
     if not matches:
         return None
-    matches.sort(key=lambda row: (-constraint_count(row), row.scenario))
-    best = constraint_count(matches[0])
-    tied = [row for row in matches if constraint_count(row) == best]
-    if best > 0 and len(tied) > 1:
-        raise AmbiguousMatch("More than one fixture matches this request.")
+    matches.sort(key=_fixture_rank)
     return matches[0]

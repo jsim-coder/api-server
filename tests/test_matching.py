@@ -1,5 +1,5 @@
 from api_server.fixtures import Fixture, MemoryStore, match_sort_key
-from api_server.matching import AmbiguousMatch, nested_satisfies, select_fixture
+from api_server.matching import nested_satisfies, select_fixture
 
 
 def test_nested_street_number_is_kept_for_matching() -> None:
@@ -49,7 +49,7 @@ def test_client_reference_is_ignored_but_nested_fields_are_not() -> None:
     assert miss is None
 
 
-def test_equally_specific_fixtures_are_ambiguous() -> None:
+def test_equally_specific_fixtures_pick_a_stable_match() -> None:
     rows = [
         Fixture(
             method="POST",
@@ -70,8 +70,6 @@ def test_equally_specific_fixtures_are_ambiguous() -> None:
             request={"titleReference": "3/SP3434"},
         ),
     ]
-    try:
-        select_fixture(rows, {}, {"state": "NSW"}, {"titleReference": "3/SP3434"})
-    except AmbiguousMatch:
-        return
-    raise AssertionError("expected AmbiguousMatch")
+    chosen = select_fixture(rows, {}, {"state": "NSW"}, {"titleReference": "3/SP3434"})
+    assert chosen is not None
+    assert chosen.scenario == "one"

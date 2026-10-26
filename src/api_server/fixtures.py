@@ -675,7 +675,10 @@ class DynamoDbStore(FixtureStore):
 
     def list_for_route(self, method: str, path_template: str) -> list[Fixture]:
         items: list[dict[str, Any]] = []
-        query_kwargs: dict[str, Any] = {"KeyConditionExpression": Key("pk").eq(route_key(method, path_template))}
+        query_kwargs: dict[str, Any] = {
+            "KeyConditionExpression": Key("pk").eq(route_key(method, path_template)),
+            "ConsistentRead": True,
+        }
         while True:
             response = self.table.query(**query_kwargs)
             items.extend(response.get("Items") or [])
@@ -899,6 +902,7 @@ class DynamoDbStore(FixtureStore):
         items: list[dict[str, Any]] = []
         query_kwargs: dict[str, Any] = {
             "KeyConditionExpression": Key("pk").eq(f"RUN#{run_id}") & Key("sk").begins_with("ORDER#"),
+            "ConsistentRead": True,
         }
         while True:
             response = self.table.query(**query_kwargs)

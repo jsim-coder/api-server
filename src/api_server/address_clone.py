@@ -11,7 +11,6 @@ from api_server.runtime import CatalogueTitle, find_catalogue_title, source_file
 from api_server.title_files import file_id_from_url, resolve_file_path
 
 GET_TITLE = "/v3/api/national/titles/{orderId}"
-POST_TITLES = "/v3/api/national/titles"
 AU_STATES = ("NSW", "VIC", "QLD", "WA", "SA", "TAS", "ACT", "NT")
 
 
@@ -145,22 +144,6 @@ def persist_cloned_title(
     body["data"] = data
     if file_id:
         body["fileUrl"] = f"/v3/api/files/{file_id}"
-    title_type = "CertificateOfTitle"
-    for row in store.list_for_route("POST", POST_TITLES):
-        if str(row.request.get("titleReference") or "") == source.folio:
-            title_type = str(row.request.get("titleType") or title_type)
-            break
-    store.put(
-        Fixture(
-            method="POST",
-            path_template=POST_TITLES,
-            status=200,
-            body=body,
-            query={"state": state},
-            scenario=f"clone-{folio}",
-            request={"titleReference": folio, "titleType": title_type},
-        )
-    )
     get_fixture = Fixture(
         method="GET",
         path_template=GET_TITLE,

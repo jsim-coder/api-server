@@ -144,10 +144,7 @@ class MockEngine:
                 request=request_body,
             )
         except AmbiguousMatch:
-            if (is_title_search or is_title_alert) and catalogue is not None:
-                fixture = None
-            else:
-                return _error(409, "ambiguous_match", "More than one fixture matches this request.")
+            fixture = None
         if fixture is None and operation.method.upper() == "POST" and (is_title_alert or is_title_search) and catalogue is not None:
             fixture = Fixture(
                 method="POST",
