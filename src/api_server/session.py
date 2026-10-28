@@ -401,25 +401,14 @@ def _webhook_payload(order: SimulatedOrder, field: str, dealing: dict[str, Any])
 
 
 def _titlealert_webhook_payload(order: SimulatedOrder, dealing: dict[str, Any]) -> dict[str, Any]:
+    del dealing
     state, _, folio = order.title_key.partition("#")
-    body = order.get_body if isinstance(order.get_body, dict) else {}
-    data = body.get("data") if isinstance(body.get("data"), dict) else {}
     return title_alert_notification(
         order_id=order.order_id,
         client_reference=order.client_reference,
         state=state,
         folio=folio,
-        start_date=str(data.get("startDate") or ""),
-        end_date=str(data.get("endDate") or ""),
         test_run_id=order.run_id,
-        changes=list(data.get("changes") or [])
-        or [
-            {
-                "description": str(dealing.get("description") or "Title change"),
-                "statusDate": str(dealing.get("date") or datetime.now().strftime("%d/%m/%Y")),
-                "identifier": str(dealing.get("dealingNo") or ""),
-            }
-        ],
     )
 
 

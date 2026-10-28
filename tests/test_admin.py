@@ -498,25 +498,24 @@ def test_webhook_sits_between_the_route_lists_and_sends_the_payload(settings, st
             "token": token,
             "action": "register",
             "url": "https://callback.test/v1/title/order/status",
-            "titlealert_url": "https://callback.test/v1/title/alert/status",
         },
         follow_redirects=False,
     )
     assert registered.status_code == 303
     page = client.get("/admin/webhook")
-    assert "https://callback.test/v1/title/alert/status" in page.text
+    assert "https://callback.test/v1/title/order/status" in page.text
     sent.clear()
     alerted = client.post(
         "/admin/webhook",
         data={
             "token": token,
             "action": "send-titlealert",
-            "titlealert_url": "https://callback.test/v1/title/alert/status",
+            "url": "https://callback.test/v1/title/order/status",
             "titlealert_payload": '{"orderId": "307201", "href": "https://example.test/titlealert/307201"}',
         },
     )
     assert alerted.status_code == 200
-    assert sent["url"] == "https://callback.test/v1/title/alert/status"
+    assert sent["url"] == "https://callback.test/v1/title/order/status"
     assert json.loads(sent["payload"])["orderId"] == "307201"
     rejected = client.post(
         "/admin/webhook",

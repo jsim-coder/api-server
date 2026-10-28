@@ -61,8 +61,8 @@ from api_server.transaction_logs import (
 COOKIE_NAME = "api_server_admin"
 SESSION_SECONDS = 12 * 60 * 60
 MAX_BODY_BYTES = 1_000_000
-LOCAL_WEBHOOK_BASE = "http://127.0.0.1:8000/api/webhooks/infotrack_lto"
-CLOUD_WEBHOOK_BASE = "https://dbonyecxm6.execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto"
+LOCAL_WEBHOOK_BASE = "http://127.0.0.1:8000/api/webhooks"
+CLOUD_WEBHOOK_BASE = "https://dbonyecxm6.execute-api.ap-southeast-2.amazonaws.com/api/webhooks"
 
 
 def _webhook_bases() -> tuple[str, str]:
@@ -72,8 +72,9 @@ def _webhook_bases() -> tuple[str, str]:
 
 
 def mitigate_webhook_presets(*, alert: bool = False) -> tuple[tuple[str, str, str], ...]:
-    path = TITLEALERT_CALLBACK_PATH if alert else TITLE_CALLBACK_PATH
+    del alert
     local, cloud = _webhook_bases()
+    path = TITLE_CALLBACK_PATH
     return (
         ("local", "Mitigate local", f"{local}{path}"),
         ("cloud", "Mitigate cloud", f"{cloud}{path}"),
@@ -81,7 +82,7 @@ def mitigate_webhook_presets(*, alert: bool = False) -> tuple[tuple[str, str, st
 
 
 WEBHOOK_PRESETS = mitigate_webhook_presets()
-TITLEALERT_PRESETS = mitigate_webhook_presets(alert=True)
+TITLEALERT_PRESETS = WEBHOOK_PRESETS
 _LOGIN_FAILURES: dict[str, list[float]] = {}
 _LOGIN_WINDOW_SECONDS = 300
 _LOGIN_MAX_FAILURES = 8
@@ -518,20 +519,16 @@ def _webhook_page(
     body = f"""
     <p><a href="/admin">All routes</a></p>
     <h1>Webhook</h1>
-    <p>InfoTrack registers title-order and title-alert callback addresses once. This mock stores those URLs, then POSTs the InfoTrack order-notification shape. Hosted sends sign <code>x-mitigate-signature</code> when a webhook secret is configured. This is the Mitigate HMAC profile, not InfoTrack’s production scheme.</p>
+    <p>InfoTrack delivers title-order completions and title-alert notifications on one TitlesApi.OrderCompleted URL. This mock stores that URL and POSTs the InfoTrack order-notification shape, signed with <code>X-InfoTrack-Webhook-Signature</code> (hex HMAC-SHA256 of the raw body, no prefix).</p>
     {notice}
     <form method="post" action="/admin/webhook" class="card">
       <input type="hidden" name="token" value="{html.escape(token)}">
-      <h2>Register callback addresses</h2>
-      <p>One-off registration, matching InfoTrack account setup. Title orders POST <code>{html.escape(TITLE_CALLBACK_PATH)}</code>. Title alerts POST <code>{html.escape(TITLEALERT_CALLBACK_PATH)}</code>.</p>
-      <label for="title-preset">Title order preset</label>
+      <h2>Register callback address</h2>
+      <p>One-off registration. Title orders and title alerts POST <code>{html.escape(TITLE_CALLBACK_PATH)}</code>.</p>
+      <label for="title-preset">Preset</label>
       <select id="title-preset">{_webhook_preset_options(url)}</select>
-      <label for="url">Title order callback URL</label>
-      <input id="url" name="url" type="text" value="{html.escape(url)}">
-      <label for="titlealert-preset">Title alert preset</label>
-      <select id="titlealert-preset">{_webhook_preset_options(titlealert_url, presets=TITLEALERT_PRESETS)}</select>
-      <label for="titlealert_url">Title alert callback URL</label>
-      <input id="titlealert_url" name="titlealert_url" type="text" value="{html.escape(titlealert_url)}">
+      <label for="url">Callback URL</label>
+      <input id="url" name="url" type="text" value="{html.escape(url or titlealert_url)}">
       <p><button type="submit" name="action" value="register">Register</button></p>
     </form>
     <form method="post" action="/admin/webhook" class="card">
@@ -564,7 +561,6 @@ def _webhook_page(
           }});
         }}
         bind("title-preset", "url");
-        bind("titlealert-preset", "titlealert_url");
       }})();
     </script>
     {result_html}
@@ -576,7 +572,7 @@ def _webhook_page(
 def _webhook_post(engine: MockEngine, form: dict[str, str], token: str, *, https: bool) -> MockResponse:
     action = form.get("action") or "register"
     url = (form.get("url") or "").strip()
-    titlealert_url = (form.get("titlealert_url") or "").strip()
+    titlealert_url = (form.get("titlealert_url") or url).strip() or url
     payload = form.get("payload") or ""
     titlealert_payload = form.get("titlealert_payload") or ""
     if action.startswith("example-"):
@@ -593,7 +589,7 @@ def _webhook_post(engine: MockEngine, form: dict[str, str], token: str, *, https
         return _webhook_page(engine, {}, token, error="The payload is too large.", url=url, payload=payload[:100_000])
     if action in {"send", "send-title", "send-titlealert"}:
         kind = TITLEALERT_KIND if action == "send-titlealert" else TITLE_KIND
-        target = titlealert_url if kind == TITLEALERT_KIND else url
+        target = url or titlealert_url
         body = titlealert_payload if kind == TITLEALERT_KIND else payload
         error = callback_url_error(target, hosted=engine.settings.hosted, allowlist=engine.settings.webhook_allowlist)
         if error:
@@ -924,7 +920,6 @@ def _test_page(
           }});
         }}
         bind("webhook-preset", "url");
-        bind("titlealert-preset", "titlealert_url");
       }})();
     </script>
     <h2>Registered alerts</h2>
@@ -997,17 +992,13 @@ def _session_flow_diagram(states: dict[str, str]) -> str:
 def _webhook_step(token: str, url: str, titlealert_url: str, client: str = "") -> str:
     return f"""
             <h3>Set Webhook</h3>
-            <p>Register Mitigate local or Mitigate cloud callbacks once, InfoTrack-style.</p>
+            <p>Register one Mitigate OrderCompleted URL. Title orders and title alerts use the same path.</p>
             <form method="post" action="/admin/test">
               {_test_fields(token, client)}
-              <label for="webhook-preset">Title order preset</label>
-              <select id="webhook-preset">{_webhook_preset_options(url, presets=mitigate_webhook_presets())}</select>
-              <label for="url">Title order callback URL</label>
-              <input id="url" name="url" type="text" value="{html.escape(url)}">
-              <label for="titlealert-preset">Title alert preset</label>
-              <select id="titlealert-preset">{_webhook_preset_options(titlealert_url, presets=mitigate_webhook_presets(alert=True))}</select>
-              <label for="titlealert_url">Title alert callback URL</label>
-              <input id="titlealert_url" name="titlealert_url" type="text" value="{html.escape(titlealert_url)}">
+              <label for="webhook-preset">Preset</label>
+              <select id="webhook-preset">{_webhook_preset_options(url or titlealert_url, presets=mitigate_webhook_presets())}</select>
+              <label for="url">Callback URL</label>
+              <input id="url" name="url" type="text" value="{html.escape(url or titlealert_url)}">
               <p><button type="submit" name="action" value="save-webhook">Set Webhook</button></p>
             </form>
     """
@@ -1339,8 +1330,7 @@ def _test_post(engine: MockEngine, form: dict[str, str], token: str, *, https: b
         return _test_redirect(https=https, client=client, ended="1")
     if action == "save-webhook":
         url = (form.get("url") or "").strip()
-        titlealert_url = (form.get("titlealert_url") or "").strip()
-        register_callback_addresses(engine.store, title_url=url, titlealert_url=titlealert_url)
+        register_callback_addresses(engine.store, title_url=url, titlealert_url=url)
         return _test_redirect(https=https, client=client, saved="1")
     if action == "trigger":
         result = trigger_registered_alert(

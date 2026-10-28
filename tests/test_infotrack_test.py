@@ -153,7 +153,7 @@ def test_trigger_mutates_mortgage_and_creates_search_order(settings, store) -> N
     assert webhook["changeField"] == "caveats"
     alert_hook = result["alert_payload"]
     assert "/titlealert/" in str(alert_hook.get("href") or "")
-    assert alert_hook["data"]["changes"]
+    assert "data" not in alert_hook
     alert_get = client.get(f"/v3/api/national/titles/titlealert/{alert.json()['orderId']}")
     assert any(row.get("identifier") == webhook["changeRecord"]["dealingNo"] for row in alert_get.json()["data"]["changes"])
 
@@ -225,10 +225,10 @@ def test_infotrack_test_control_panel(settings, store) -> None:
     assert "Session live" in panel.text
     assert "Session assets" not in panel.text
     assert "Reset created titles" in panel.text
-    assert "https://dbonyecxm6.execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
-    assert "http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
+    assert "https://dbonyecxm6.execute-api.ap-southeast-2.amazonaws.com/api/webhooks/v1/title/order/status" in panel.text
+    assert "http://127.0.0.1:8000/api/webhooks/v1/title/order/status" in panel.text
     assert "cybersensible.com/api/webhooks" not in panel.text
-    assert "/v1/title/alert/status" in panel.text
+    assert "/v1/title/alert/status" not in panel.text
     stopped = client.post("/admin/test", data={"token": token, "action": "stop"}, follow_redirects=False)
     assert stopped.headers["location"].endswith("/admin/test?stopped=1")
     assert store.get_session("default")["enabled"] is False

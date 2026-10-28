@@ -2,21 +2,19 @@
 
 ## Status
 
-Accepted
+Accepted (revised 2026-10-28)
 
 ## Context
 
-InfoTrack’s LTO notes say a partner callback URL is registered once, then InfoTrack POSTs an order-notification body when a title order completes. Title alerts generate a notification when a change is identified. There is no per-order register call in `infotrack_lto.json`.
-
-The mock already stored a single URL on `/admin/webhook`. Operators need the same one-off model for both title orders and title alerts, plus functions that fire those callbacks.
+InfoTrack delivers title-order completions and title-alert notifications on one TitlesApi.OrderCompleted topic, so they cannot be split across two URLs. The callback is HMAC-SHA256 of the raw body in `X-InfoTrack-Webhook-Signature` (hex, no `sha256=` prefix; comma-separated during key rotation). There is no per-order register call in `infotrack_lto.json`.
 
 ## Decision
 
-- `/admin/webhook` and `/admin/test` register two URLs: title order (`/v1/title/order/status`) and title alert (`/v1/title/alert/status`).
-- `title_order_notification` and `title_alert_notification` build the InfoTrack-shaped bodies. Title-alert notifications set `href` to `/v3/api/national/titles/titlealert/{orderId}` and include `data` (`startDate`, `endDate`, `changes`).
-- Send title / send title-alert POST those bodies to the registered URL. Trigger-change sends the title-alert callback, then the title-order callback for the new search.
-- HMAC remains Mitigate’s `x-mitigate-signature` profile.
+- `/admin/webhook` and `/admin/test` register one URL: `{base}/v1/title/order/status` (Mitigate public path `/api/webhooks/v1/title/order/status`).
+- `title_order_notification` and `title_alert_notification` share the OrderCompleted body (`orderId`, `clientReference`, `href`). Alert notifications set `href` to `/v3/api/national/titles/titlealert/{orderId}` and do not include `data.changes`. Mitigate GETs that href for the populated `changes` array.
+- Send title / send title-alert POST the same registered URL. Trigger-change still POSTs the title-alert notification, then the title-order notification for the new search.
+- HMAC uses `X-InfoTrack-Webhook-Signature` with hex SHA-256 of the raw body when `API_SERVER_WEBHOOK_SECRET` is set.
 
 ## Consequences
 
-Mitigate must accept both webhook paths. Hosted allow-list and HTTPS rules still apply.
+Mitigate accepts one OrderCompleted path. Hosted allow-list and HTTPS rules still apply.

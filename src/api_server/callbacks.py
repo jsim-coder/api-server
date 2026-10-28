@@ -17,7 +17,8 @@ CALLBACK_TIMEOUT_SECONDS = 3.0
 TITLE_KIND = "title"
 TITLEALERT_KIND = "titlealert"
 TITLE_CALLBACK_PATH = "/v1/title/order/status"
-TITLEALERT_CALLBACK_PATH = "/v1/title/alert/status"
+TITLEALERT_CALLBACK_PATH = TITLE_CALLBACK_PATH
+INFO_TRACK_SIGNATURE_HEADER = "X-InfoTrack-Webhook-Signature"
 INFO_TRACK_HREF_HOST = "https://stagesearch.infotrack.com.au/service/au-api"
 
 
@@ -64,9 +65,12 @@ def _resolves_to_private(host: str) -> bool:
     return False
 
 
+def sign_infotrack_body(body: bytes, secret: str) -> str:
+    return hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+
+
 def sign_mitigate_body(body: bytes, secret: str) -> str:
-    digest = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-    return f"sha256={digest}"
+    return sign_infotrack_body(body, secret)
 
 
 def post_callback(
@@ -83,7 +87,7 @@ def post_callback(
     if run:
         headers[RUN_HEADER] = run
     if secret:
-        headers["x-mitigate-signature"] = sign_mitigate_body(data, secret)
+        headers[INFO_TRACK_SIGNATURE_HEADER] = sign_infotrack_body(data, secret)
     request = urllib.request.Request(url, data=data, headers=headers, method="POST")
     opener = urllib.request.build_opener(NoRedirect)
     try:
@@ -151,10 +155,10 @@ def title_alert_notification(
     href: str = "",
     test_run_id: str = "",
 ) -> dict[str, Any]:
+    del start_date, end_date, changes
     order = str(order_id or "").strip()
     host = INFO_TRACK_HREF_HOST
-    stamp = datetime.now().strftime("%d/%m/%Y")
-    payload = title_order_notification(
+    return title_order_notification(
         order_id=order,
         client_reference=client_reference,
         state=state,
@@ -163,15 +167,6 @@ def title_alert_notification(
         href=href or f"{host}/v3/api/national/titles/titlealert/{order}",
         test_run_id=test_run_id,
     )
-    payload["data"] = {
-        "titleReference": folio,
-        "startDate": start_date or stamp,
-        "endDate": end_date or stamp,
-        "changes": list(changes or []),
-    }
-    payload["status"] = status
-    payload["statusMessage"] = status
-    return payload
 
 
 def dumps_payload(payload: dict[str, Any]) -> str:
@@ -180,9 +175,10 @@ def dumps_payload(payload: dict[str, Any]) -> str:
 
 def callback_url_for(store: Any, kind: str) -> str:
     registered = store.get_registered_webhooks() if hasattr(store, "get_registered_webhooks") else {}
-    if kind == TITLEALERT_KIND:
-        return str(registered.get("titlealert") or "").strip()
-    return str(registered.get("title") or "").strip()
+    primary = str(registered.get("title") or "").strip()
+    fallback = str(registered.get("titlealert") or "").strip()
+    del kind
+    return primary or fallback
 
 
 def register_callback_addresses(
@@ -191,7 +187,8 @@ def register_callback_addresses(
     title_url: str | None = None,
     titlealert_url: str | None = None,
 ) -> dict[str, str]:
-    store.save_registered_webhooks(title_url=title_url, titlealert_url=titlealert_url)
+    shared = str(title_url or titlealert_url or "").strip()
+    store.save_registered_webhooks(title_url=shared or title_url, titlealert_url=shared or titlealert_url)
     return store.get_registered_webhooks()
 
 

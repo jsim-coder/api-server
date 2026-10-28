@@ -8,7 +8,7 @@ Mitigate Test does not send `x-api-server-run`, so the session run id is `defaul
 
 Work the first panel in order:
 
-1. **Set Webhook** — register title-order and title-alert callback addresses once (InfoTrack-style). Presets are **Mitigate local** (`http://127.0.0.1:8000/api/webhooks/infotrack_lto/...`) and **Mitigate cloud** (the Mitigate HTTP API `execute-api` URL, not the CloudFront/cybersensible website).
+1. **Set Webhook** — register one TitlesApi.OrderCompleted URL (InfoTrack-style). Presets are **Mitigate local** (`http://127.0.0.1:8000/api/webhooks/v1/title/order/status`) and **Mitigate cloud** (the Mitigate HTTP API `execute-api` URL plus that path, not the CloudFront/cybersensible website).
 2. **Reset created titles** — delete titles created from address search or unknown alerts, keep the original InfoTrack catalogue, copy that set into the session reference, and wipe simulated orders.
 3. **Start Test Session** — enable simulated orders and title-change workflow. If you previously stopped, Start resumes without wiping orders. Transaction logs already record without this step.
 4. **Stop test Session** — pause the simulated session. Transaction logs keep recording. Orders stay visible.
@@ -41,14 +41,13 @@ The simulator **Observe as backend** panel filters by client id and lists title 
 2. Mitigate POSTs `/v3/api/national/titles/titlealert` and GETs until Complete (`startDate`, `endDate`, `changes`).
 3. Registered alerts appear on the control panel.
 4. Choose mortgages, interests, caveats, or unregistered dealings and **Trigger change**.
-5. The mock appends a visible test dealing, records it on the alert GET `changes` list, creates a Complete search order with the new data, and POSTs the registered title-alert callback then the title-order callback (Mitigate HMAC when `API_SERVER_WEBHOOK_SECRET` is set).
+5. The mock appends a visible test dealing, records it on the alert GET `changes` list, creates a Complete search order with the new data, and POSTs the registered OrderCompleted URL twice (title-alert `href`, then title-order `href`). HMAC is `X-InfoTrack-Webhook-Signature` when `API_SERVER_WEBHOOK_SECRET` is set.
 
 Local Mitigate is typically:
 
-- Title order: `http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status`
-- Title alert: `http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/alert/status`
+- `http://127.0.0.1:8000/api/webhooks/v1/title/order/status`
 
-Cloud Mitigate uses the same paths on the HTTP API origin (`…execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto/...`). Override with `API_SERVER_MITIGATE_LOCAL_WEBHOOK` and `API_SERVER_MITIGATE_CLOUD_WEBHOOK` if those bases change.
+Cloud Mitigate uses the same path on the HTTP API origin (`…execute-api.ap-southeast-2.amazonaws.com/api/webhooks/v1/title/order/status`). Override the bases with `API_SERVER_MITIGATE_LOCAL_WEBHOOK` and `API_SERVER_MITIGATE_CLOUD_WEBHOOK` if they change.
 
 ## Transaction Logs
 
