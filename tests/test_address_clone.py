@@ -49,6 +49,8 @@ def test_unknown_address_returns_200_and_clones_same_state_title(settings, store
     assert folio.endswith("ADDRNSW")
     cloned = find_catalogue_title(store, "NSW", folio)
     assert cloned is not None
+    assert cloned.data.get("folio") == folio
+    assert cloned.data.get("titleReference") == folio
     assert "Parramatta" in str(cloned.data.get("address") or "")
     pdf = store.get_provider_file(cloned.order_id)
     assert pdf is not None
@@ -129,6 +131,62 @@ def test_cloned_folio_title_and_alert_posts_are_not_ambiguous(settings, store: M
         json={"titleType": "CertificateOfTitle", "titleReference": "3/SP3434", "clientReference": "ORIGINALS"},
     )
     assert original.status_code == 200
+
+
+def test_unknown_alert_clones_same_state_title(settings, store: MemoryStore) -> None:
+    client = _client(settings, store)
+    folio = "99/SPALERT"
+    posted = client.post(
+        "/v3/api/national/titles/titlealert",
+        params={"state": "NSW"},
+        json={
+            "titleType": "CertificateOfTitle",
+            "titleReference": folio,
+            "clientReference": "ALERTCLONE99",
+            "subscriptionPeriod": "ThreeMonth",
+        },
+    )
+    assert posted.status_code == 200
+    cloned = find_catalogue_title(store, "NSW", folio)
+    assert cloned is not None
+    assert cloned.data.get("folio") == folio
+    assert cloned.data.get("titleReference") == folio
+    fetched = client.get(f"/v3/api/national/titles/titlealert/{posted.json()['orderId']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["data"]["titleReference"] == folio
+    search = client.post(
+        "/v3/api/national/titles",
+        params={"state": "NSW"},
+        json={"titleType": "CertificateOfTitle", "titleReference": folio, "clientReference": "AFTERALERT"},
+    )
+    assert search.status_code == 200
+
+
+def test_reset_removes_cloned_titles_and_keeps_catalogue(settings, store: MemoryStore) -> None:
+    from api_server.session import reset_test_session, start_test_session
+
+    client = _client(settings, store)
+    created = client.post(
+        "/v3/api/national/titles/address",
+        params={"state": "NSW"},
+        json={
+            "streetNumber": {"streetNumberFrom": "18"},
+            "streetName": "Reset",
+            "streetType": "Avenue",
+            "suburb": "Newtown",
+            "postCode": "2042",
+            "clientReference": "RESETCLONE",
+            "autoOrderPrimaryTitle": False,
+        },
+    )
+    folio = client.get(f"/v3/api/national/titles/address/{created.json()['orderId']}").json()["data"][
+        "streetAddresses"
+    ][0]["titleReferences"][0]["titleReference"]
+    assert find_catalogue_title(store, "NSW", folio) is not None
+    start_test_session(store)
+    reset_test_session(store)
+    assert find_catalogue_title(store, "NSW", folio) is None
+    assert find_catalogue_title(store, "NSW", "3/SP3434") is not None
 
 
 def test_known_address_capture_is_unchanged(settings, store: MemoryStore) -> None:

@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from api_server.address_clone import purge_cloned_titles
 from api_server.callbacks import title_alert_notification, title_order_notification
 from api_server.fixtures import FixtureStore
 from api_server.runtime import (
@@ -125,6 +126,7 @@ def start_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dic
 
 def reset_test_session(store: FixtureStore, *, run_id: str = TEST_RUN_ID) -> dict[str, Any]:
     current = dict(store.get_session(run_id) or {})
+    purge_cloned_titles(store)
     reference = snapshot_catalogue_titles(store)
     store.save_reference_titles(run_id, reference)
     store.clear_runtime(run_id)

@@ -11,7 +11,7 @@ Mitigate’s Test (black-box) environment should replay captured InfoTrack excha
 - Matching uses nested request structure. `clientReference` is ignored so Mitigate-generated references still hit the template. Ambiguous equal matches return 409.
 - Captured POST/GET bodies are **templates**. Each live POST mints a simulated order: new `orderId`, incoming `clientReference`, pinned title version, and run id (`x-api-server-run` or `default`).
 - Search orders keep that snapshot. Title-alert GET overlays the active title version for the run. Activating version 2 does not rewrite a completed search.
-- Unknown titles return `501 no_fixture`. Portal edits change stored templates; they are not a substitute for the scenario layer.
+- Unknown title **search** still returns `501 no_fixture`. Unknown address searches and unknown title **alerts** clone a same-state catalogue title so Test Mode can complete. **Reset created titles** removes those clones and leaves the InfoTrack catalogue. Portal edits change stored templates; they are not a substitute for the scenario layer.
 - The mock is origin-based (`/v3/api/...`) with an explicit `/service/au-api` alias. Compatibility payloads (Pending/Waiting fields, JSON file stand-ins) are documented, not schema-validated.
 
 ## Consequences

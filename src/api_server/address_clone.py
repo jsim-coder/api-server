@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from api_server.fixtures import Fixture, FixtureStore
+from api_server.fixtures import Fixture, FixtureStore, match_sort_key
 from api_server.runtime import CatalogueTitle, find_catalogue_title, source_file_id_from_body, title_key
 from api_server.title_files import file_id_from_url, resolve_file_path
 
@@ -119,6 +119,79 @@ def _copy_pdf(store: FixtureStore, source: CatalogueTitle, dest_id: str, files_d
     return file_id
 
 
+def _apply_cloned_identity(
+    data: dict[str, Any],
+    *,
+    folio: str,
+    state: str,
+    label: str,
+    request: dict[str, Any],
+) -> None:
+    data["titleReference"] = folio
+    data["folio"] = folio
+    data["state"] = state
+    has_street = any(str(request.get(key) or "").strip() for key in ("streetName", "suburb", "postCode", "unitFlatShopNumber"))
+    if isinstance(request.get("streetNumber"), dict) and str(request["streetNumber"].get("streetNumberFrom") or "").strip():
+        has_street = True
+    if has_street:
+        _rewrite_address(data, label, state, request)
+
+
+def is_cloned_title_fixture(fixture: Fixture) -> bool:
+    return str(fixture.scenario or "").startswith("clone-")
+
+
+def purge_cloned_titles(store: FixtureStore) -> int:
+    removed = 0
+    for fixture in list(store.list_for_route("GET", GET_TITLE)):
+        if not is_cloned_title_fixture(fixture):
+            continue
+        store.delete(
+            "GET",
+            GET_TITLE,
+            match_sort_key(fixture.path_params, fixture.query, fixture.request, fixture.scenario),
+        )
+        removed += 1
+    return removed
+
+
+def materialise_unknown_title(
+    store: FixtureStore,
+    *,
+    run_id: str,
+    state: str,
+    folio: str,
+    files_dir: Path,
+    request: dict[str, Any] | None = None,
+    label: str = "",
+) -> CatalogueTitle | None:
+    wanted_state = str(state or "").strip().upper()
+    wanted_folio = str(folio or "").strip()
+    if wanted_state not in AU_STATES or not wanted_folio:
+        return None
+    existing = find_catalogue_title(store, wanted_state, wanted_folio)
+    if existing is not None:
+        return existing
+    pool = list_catalogue_titles_for_state(store, wanted_state) or list_catalogue_titles_for_state(store, "")
+    if not pool:
+        return None
+    payload = dict(request or {})
+    source = pool[abs(hash(f"{wanted_state}:{wanted_folio}")) % len(pool)]
+    dest_id = store.allocate_order_id(run_id)
+    cloned = persist_cloned_title(
+        store,
+        source=source,
+        state=wanted_state,
+        folio=wanted_folio,
+        order_id=dest_id,
+        label=label or wanted_folio,
+        request=payload,
+        files_dir=files_dir,
+    )
+    store.put_title_version(run_id, title_key(wanted_state, wanted_folio), 1, copy.deepcopy(cloned.data))
+    return cloned
+
+
 def persist_cloned_title(
     store: FixtureStore,
     *,
@@ -131,9 +204,7 @@ def persist_cloned_title(
     files_dir: Path,
 ) -> CatalogueTitle:
     data = copy.deepcopy(source.data)
-    data["titleReference"] = folio
-    data["state"] = state
-    _rewrite_address(data, label, state, request)
+    _apply_cloned_identity(data, folio=folio, state=state, label=label, request=request)
     file_id = _copy_pdf(store, source, order_id, files_dir)
     body = copy.deepcopy(source.fixture.body if isinstance(source.fixture.body, dict) else {})
     body["orderId"] = int(order_id) if str(order_id).isdigit() else order_id

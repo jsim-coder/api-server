@@ -9,7 +9,7 @@ Mitigate Test does not send `x-api-server-run`, so the session run id is `defaul
 Work the first panel in order:
 
 1. **Set Webhook** — register title-order and title-alert callback addresses once (InfoTrack-style). Presets are **Mitigate local** (`http://127.0.0.1:8000/api/webhooks/infotrack_lto/...`) and **Mitigate cloud** (the Mitigate HTTP API `execute-api` URL, not the CloudFront/cybersensible website).
-2. **Reset reference data** — copy current GET title `data` from the catalogue into the session reference set and seed version 1.
+2. **Reset created titles** — delete titles created from address search or unknown alerts, keep the original InfoTrack catalogue, copy that set into the session reference, and wipe simulated orders.
 3. **Start Test Session** — enable simulated orders and title-change workflow. If you previously stopped, Start resumes without wiping orders. Transaction logs already record without this step.
 4. **Stop test Session** — pause the simulated session. Transaction logs keep recording. Orders stay visible.
 5. **clear data** — delete simulated orders, clocks, events, and the working title copy. Registered webhook URLs are kept. Hosted DynamoDB items otherwise use a 90-day TTL.
@@ -22,13 +22,13 @@ When `state` and `titleReference` match catalogue GET title data:
 
 - Each distinct `clientReference` is a new transaction.
 - Each new search or alert receives an atomically allocated **9-digit** OrderId (`100000001` onwards) for that `x-api-server-run` (Mitigate Test uses `default`). That counter skips catalogue InfoTrack OrderIds so a capture such as `2448718` is never issued as a new transaction.
-- **Reset reference data** recopies catalogue title `data` into the session reference set. Capture OrderIds stay as they were on the fixtures. The allocated 9-digit OrderId is a separate transaction number.
+- **Reset created titles** removes cloned GET title fixtures, then recopies remaining catalogue title `data` into the session reference set. Capture OrderIds stay as they were on the fixtures. The allocated 9-digit OrderId is a separate transaction number.
 - The catalogue fixture OrderId and `fileUrl` file id stay on the simulated order as source mapping. Completed GET bodies keep the catalogue `fileUrl`; they are not rewritten to the allocated OrderId.
 - The same `clientReference` for the same operation is idempotent and keeps the issued OrderId.
 - `GET /v3/api/files/{fileId}` resolves the catalogue file id exactly. An allocated OrderId serves that same PDF only through the stored source mapping, not by stripping numeric prefixes.
 - GET title vs GET titlealert must match the order type that was created; the other path is not implemented for that id.
 - Completed search and alert snapshots stay as stored. Later title versions do not rewrite a completed GET body; alert `changes` are written when a change is triggered.
-- `POST /v3/api/national/titles/titlealert` allocates independently of searches and echoes `subscriptionPeriod` plus `startDate` / `endDate`. Unknown folios stay `501`.
+- `POST /v3/api/national/titles/titlealert` allocates independently of searches and echoes `subscriptionPeriod` plus `startDate` / `endDate`. Unknown folios clone a same-state catalogue title (same as unknown address search) so Test Mode can complete. If the catalogue is empty, the POST stays `501`.
 - Orders created under one run id are not visible under another.
 
 Mitigate Test/Live (not dummy local) already POSTs `title_alert_body`: `titleReference`, `clientReference`, `subscriptionPeriod`.

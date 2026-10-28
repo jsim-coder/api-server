@@ -8,7 +8,7 @@
   },
   "modes": {
     "enhanced": {
-      "description": "Current api-server Test behaviour. Catalogue folios synthesise titlealert without a dedicated alert capture. Distinct clientReference values mint new transactions. Issued OrderIds are 9-digit atomic numbers that skip catalogue InfoTrack ids. Reset reference recopies title data only. PDFs for constructed OrderIds resolve to the original fileId. Unknown folios stay 501. Unknown address searches return 200 and clone a same-state catalogue title (dummy folio and copied PDF) so Test data grows.",
+      "description": "Current api-server Test behaviour. Catalogue folios synthesise titlealert without a dedicated alert capture. Distinct clientReference values mint new transactions. Issued OrderIds are 9-digit atomic numbers that skip catalogue InfoTrack ids. Reset created titles removes cloned GET titles then recopies the InfoTrack catalogue. PDFs for constructed OrderIds resolve to the original fileId. Unknown address searches and unknown title alerts return 200 and clone a same-state catalogue title (folio and titleReference both set to the new identifier, copied PDF) so Test data grows. Title search of an unknown folio stays 501 unless an address or alert clone already created it.",
       "synthesise_titlealert_from_catalogue": true,
       "csv_ignores_client_reference": true,
       "file_bytes_may_alias_catalogue_order": true

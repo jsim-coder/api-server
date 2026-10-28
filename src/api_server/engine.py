@@ -13,7 +13,7 @@ from api_server.captures import POST_GET_TEMPLATES
 from api_server.fixtures import Fixture, FixtureStore
 from api_server.matching import AmbiguousMatch
 from api_server.openapi_load import Operation, extract_path_params, load_specs, match_operation, operations_from_specs
-from api_server.address_clone import materialise_address_search
+from api_server.address_clone import materialise_address_search, materialise_unknown_title
 from api_server.runtime import (
     coerce_order_id,
     create_order_from_fixture,
@@ -145,6 +145,15 @@ class MockEngine:
             )
         except AmbiguousMatch:
             fixture = None
+        if fixture is None and is_title_alert and operation.method.upper() == "POST" and catalogue is None:
+            catalogue = materialise_unknown_title(
+                self.store,
+                run_id=run_id,
+                state=str(incoming_query.get("state") or request_body.get("state") or ""),
+                folio=str(request_body.get("titleReference") or ""),
+                files_dir=Path(self.settings.title_files_dir),
+                request=request_body,
+            )
         if fixture is None and operation.method.upper() == "POST" and (is_title_alert or is_title_search) and catalogue is not None:
             fixture = Fixture(
                 method="POST",

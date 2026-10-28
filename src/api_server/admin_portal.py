@@ -801,7 +801,7 @@ def _test_page(
     elif query.get("started") == "1":
         banner = "<p class=\"note\" role=\"status\">Test session started. Simulated orders and title changes are active. Transaction logs keep recording regardless.</p>"
     elif query.get("reset") == "1":
-        banner = "<p class=\"note\" role=\"status\">Reference data was reset from the catalogue.</p>"
+        banner = "<p class=\"note\" role=\"status\">Created titles were removed. The InfoTrack catalogue reference set remains.</p>"
     elif query.get("stopped") == "1":
         banner = "<p class=\"note\" role=\"status\">Test session stopped. Transaction logs keep recording until you clear data.</p>"
     elif query.get("ended") == "1":
@@ -866,7 +866,7 @@ def _test_page(
     <section class="sim-panel">
       <h1>InfoTrack simulator</h1>
       {banner}
-      <p class="lede">Drive a local InfoTrack stand-in for Mitigate. Register the webhook, reset catalogue titles, then start a session for simulated orders and title-change callbacks. Transaction logs record every InfoTrack-shaped call, including when no session is running.</p>
+      <p class="lede">Drive a local InfoTrack stand-in for Mitigate. Register the webhook, restore the InfoTrack catalogue, then start a session for simulated orders and title-change callbacks. Transaction logs record every InfoTrack-shaped call, including when no session is running.</p>
       <p>Run id <code>{html.escape(TEST_RUN_ID)}</code>. Status {status_pill}. Started {started}. Last reset {reset_at}. Reference titles: {title_count}.</p>
       <div class="sim-card">
         <h2>Configure and Start Test Session</h2>
@@ -874,9 +874,9 @@ def _test_page(
         <div class="sim-grid">
           <article class="sim-step {flow_states['webhook']}">{_webhook_step(token, url, titlealert_url, client_filter)}</article>
           <article class="sim-step {flow_states['reset']}">
-            <h3>Reset reference data</h3>
-            <p>Copy live catalogue GET title data into this session and wipe simulated orders.</p>
-            <form method="post" action="/admin/test">{_test_fields(token, client_filter)}<button type="submit" name="action" value="reset">Reset reference data</button></form>
+            <h3>Reset created titles</h3>
+            <p>Remove titles created from address search or unknown alerts. Keep the original InfoTrack catalogue, then recopy that set into this session and wipe simulated orders.</p>
+            <form method="post" action="/admin/test">{_test_fields(token, client_filter)}<button type="submit" name="action" value="reset">Reset created titles</button></form>
           </article>
           <article class="sim-step {flow_states['start']}">
             <h3>Start Test Session</h3>
@@ -978,7 +978,7 @@ def _session_flow_states(
 def _session_flow_diagram(states: dict[str, str]) -> str:
     steps = (
         ("webhook", "Set Webhook"),
-        ("reset", "Reset reference data"),
+        ("reset", "Reset created titles"),
         ("start", "Start Test Session"),
         ("stop", "Stop test Session"),
         ("clear", "clear data"),

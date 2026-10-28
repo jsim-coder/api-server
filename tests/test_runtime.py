@@ -234,7 +234,7 @@ def test_repeated_latency_starts_a_new_clock(settings, store, monkeypatch) -> No
     assert again.json()["status"] == "Waiting"
 
 
-def test_titlealert_without_matching_title_is_not_implemented(settings, store) -> None:
+def test_titlealert_without_catalogue_source_is_not_implemented(settings, store) -> None:
     client = _client(settings, store)
     posted = client.post(
         "/v3/api/national/titles/titlealert",

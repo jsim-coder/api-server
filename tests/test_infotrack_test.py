@@ -215,7 +215,7 @@ def test_infotrack_test_control_panel(settings, store) -> None:
     assert "Observe as backend" in page.text
     assert "Title searches" in page.text
     assert "Set Webhook" in page.text
-    assert "Reset reference data" in page.text
+    assert "Reset created titles" in page.text
     assert "Stop test Session" in page.text
     assert "clear data" in page.text
     started = client.post("/admin/test", data={"token": token, "action": "start"}, follow_redirects=False)
@@ -224,7 +224,7 @@ def test_infotrack_test_control_panel(settings, store) -> None:
     panel = client.get("/admin/test")
     assert "Session live" in panel.text
     assert "Session assets" not in panel.text
-    assert "Reset reference data" in panel.text
+    assert "Reset created titles" in panel.text
     assert "https://dbonyecxm6.execute-api.ap-southeast-2.amazonaws.com/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
     assert "http://127.0.0.1:8000/api/webhooks/infotrack_lto/v1/title/order/status" in panel.text
     assert "cybersensible.com/api/webhooks" not in panel.text
