@@ -340,6 +340,11 @@ class MockEngine:
         file_stem = source_file or source_id or ("".join(ch for ch in order_id if ch.isdigit()) or order_id)
         file_name = f"{file_stem}.pdf" if file_stem else ""
         path_only = path.split("?", 1)[0]
+        path_params: dict[str, str] = {}
+        if method.upper() == "GET" and "/v3/api/" in path_only:
+            tail = path_only.rstrip("/").rsplit("/", 1)[-1]
+            if tail:
+                path_params = {"orderId": tail}
         stored_body: Any
         if response.raw:
             size = len(response.body) if isinstance(response.body, (bytes, str)) else 0
@@ -373,7 +378,7 @@ class MockEngine:
                         "method": method.upper(),
                         "path": path_only,
                         "query": dict(query or {}),
-                        "path_params": {},
+                        "path_params": path_params,
                         "headers": public_headers(headers),
                         "body": request_body,
                     }

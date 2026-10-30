@@ -143,6 +143,9 @@ def public_log_row(event: dict[str, Any]) -> dict[str, Any]:
 def public_log_detail(event: dict[str, Any]) -> dict[str, Any]:
     row = public_log_row(event)
     request, response = _request_response(event)
+    interaction = str(event.get("interaction") or row.get("call_kind") or "").strip()
+    if interaction and "interaction" not in request:
+        request = {"interaction": interaction, **request}
     row["request"] = request
     row["response"] = response
     row["request_rows"] = flatten_log_fields(request)
@@ -172,46 +175,59 @@ def newest_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return merged
 
 
-def matches_filters(row: dict[str, Any], *, client_id: str = "", call_kind: str = "") -> bool:
+def folio_label(row: dict[str, Any]) -> str:
+    return " ".join(part for part in (str(row.get("state") or ""), str(row.get("folio_reference") or "")) if part).strip()
+
+
+def matches_filters(row: dict[str, Any], *, client_id: str = "", call_kind: str = "", folio: str = "") -> bool:
     if client_id and str(row.get("client_id") or "") != client_id:
         return False
     if call_kind and str(row.get("call_kind") or "") != call_kind:
         return False
+    wanted_folio = str(folio or "").strip()
+    if wanted_folio and wanted_folio.lower() != "all":
+        label = folio_label(row)
+        token = str(row.get("folio_reference") or "")
+        if wanted_folio not in {label, token}:
+            return False
     return True
 
 
 def _request_response(event: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    request = clip_log_value(_as_dict(event.get("request")))
-    response = clip_log_value(_as_dict(event.get("response")))
-    if request or response:
-        return request if isinstance(request, dict) else {}, response if isinstance(response, dict) else {}
+    request = _as_dict(event.get("request"))
+    response = _as_dict(event.get("response"))
     payload = event.get("payload")
+    payload_text = payload if isinstance(payload, str) else ""
     if isinstance(payload, str):
-        text = payload
-        payload = _maybe_json(payload)
-        if not isinstance(payload, dict):
-            payload = {"body": text}
+        parsed = _maybe_json(payload)
+        payload = parsed if isinstance(parsed, dict) else {"body": payload_text}
     if not isinstance(payload, dict):
         payload = {}
-    path = safe_path(str(event.get("path") or event.get("url") or ""))
-    request = clip_log_value(
-        {
+    path = safe_path(str(event.get("path") or event.get("url") or request.get("path") or ""))
+    if not request:
+        request = {
             "method": str(event.get("method") or "POST").upper(),
             "path": path,
             "query": {},
             "path_params": {},
             "body": payload,
         }
-    )
     excerpt = event.get("excerpt")
-    response = clip_log_value(
-        {
-            "status_code": int(event.get("status_code") or event.get("status") or 0),
-            **({"body": excerpt} if excerpt not in (None, "") else {}),
-            **({"outcome": event.get("outcome")} if event.get("outcome") else {}),
-        }
+    status = int(event.get("status_code") or event.get("status") or response.get("status_code") or 0)
+    if not response:
+        response = {}
+    if status and not response.get("status_code"):
+        response = {**response, "status_code": status}
+    if excerpt not in (None, "") and not response.get("body"):
+        response = {**response, "body": excerpt}
+    if event.get("outcome") and not response.get("outcome"):
+        response = {**response, "outcome": event.get("outcome")}
+    clipped_request = clip_log_value(request)
+    clipped_response = clip_log_value(response)
+    return (
+        clipped_request if isinstance(clipped_request, dict) else {},
+        clipped_response if isinstance(clipped_response, dict) else {},
     )
-    return request if isinstance(request, dict) else {}, response if isinstance(response, dict) else {}
 
 
 def _maybe_json(value: str) -> Any:

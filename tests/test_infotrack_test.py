@@ -307,6 +307,11 @@ def test_transaction_logs_match_mitigate_admin_format(settings, store) -> None:
     assert "<th scope=\"col\">Field</th>" in detail.text
     assert "<th scope=\"col\">Value</th>" in detail.text
     assert "titleReference" in detail.text
+    assert "body.titleReference" in detail.text or "titleReference" in detail.text
+    assert "status_code" in detail.text
+    assert "interaction" in detail.text
+    assert "All folios" in logs.text
+    assert "tx-call-col" in logs.text
     assert "super-secret-token" not in detail.text
     missing = client.get("/admin/transaction-logs/not-a-real-event")
     assert missing.status_code == 404

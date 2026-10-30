@@ -51,6 +51,7 @@ from api_server.session import (
 from api_server.transaction_logs import (
     CALL_LABELS,
     clip_log_value,
+    folio_label,
     is_loggable,
     matches_filters,
     newest_events,
@@ -218,8 +219,15 @@ button.danger { background: #8d1d1d; }
 .tx-filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin: 16px 0 12px; }
 .tx-filters label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; color: #0b3d6e; font-size: 0.85rem; margin: 0; }
 .tx-filters select { min-width: 180px; width: auto; }
+.tx-log-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 16px; margin: 16px 0 12px; }
+.tx-log-toolbar .tx-filters { margin: 0; flex: 1; }
+.tag-filter-pill { display: block; box-sizing: border-box; width: 12rem; }
+.tag-filter-pill select { appearance: none; width: 100%; box-sizing: border-box; min-height: 36px; padding: 0 28px 0 14px; border-radius: 999px; border: 1px solid #d5dbe3; background-color: #fff; color: #07325a; font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; }
+.tag-filter-pill select.is-filtered { border-color: #07325a; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .tx-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; }
 .tx-call-detail { margin-top: 4px; font-weight: 400; font-size: 0.82rem; color: #1c2430; overflow-wrap: anywhere; }
+table.tx-log-table th.tx-call-col, table.tx-log-table td.tx-call-col { min-width: 22rem; width: 28%; }
 .tx-details-icon { width: 28px; height: 28px; display: inline-flex; color: #07325a; }
 .tx-details-icon svg { width: 28px; height: 28px; }
 .tx-pair { display: grid; gap: 20px; margin-top: 16px; }
@@ -1113,15 +1121,16 @@ DETAILS_ICON = (
 def _listed_log_rows(engine: MockEngine, query: dict[str, str]) -> tuple[list[dict[str, Any]], int, int, bool, bool]:
     client_id = str(query.get("client") or query.get("client_id") or "").strip()
     call_kind = str(query.get("call") or "").strip()
+    folio = str(query.get("folio") or "").strip()
     offset = max(0, _as_int(query.get("offset"), 0))
     limit = min(100, max(1, _as_int(query.get("limit"), 40)))
     events = newest_events(
-        [event for event in engine.store.list_events(TEST_RUN_ID) if is_loggable(event)]
+        [event for event in engine.store.list_all_events() if is_loggable(event)]
     )
     rows = []
     for event in events:
         row = public_log_row(event)
-        if matches_filters(row, client_id=client_id, call_kind=call_kind):
+        if matches_filters(row, client_id=client_id, call_kind=call_kind, folio=folio):
             rows.append(row)
     page = rows[offset : offset + limit]
     return page, len(rows), offset, offset > 0, offset + limit < len(rows)
@@ -1135,6 +1144,11 @@ def _transaction_logs_page(engine: MockEngine, query: dict[str, str], token: str
 def _transaction_log_detail_page(engine: MockEngine, event_id: str, token: str) -> MockResponse:
     wanted = str(event_id or "").strip()
     event = engine.store.get_event(TEST_RUN_ID, wanted) if wanted else None
+    if event is None and wanted:
+        for item in engine.store.list_all_events():
+            if str(item.get("event_id") or "") == wanted:
+                event = item
+                break
     if event is None:
         body = (
             "<h1>Transaction details</h1>"
@@ -1188,12 +1202,14 @@ def _transaction_logs_section(
 ) -> str:
     client_id = str(query.get("client") or query.get("client_id") or "").strip()
     call_kind = str(query.get("call") or "").strip()
+    folio = str(query.get("folio") or "").strip()
     page, total, offset, has_prev, has_more = _listed_log_rows(engine, query)
+    recorded = [event for event in engine.store.list_all_events() if is_loggable(event)]
     clients = sorted(
         {
             str(event.get("client_id") or "")
-            for event in engine.store.list_events(TEST_RUN_ID)
-            if is_loggable(event) and str(event.get("client_id") or "")
+            for event in recorded
+            if str(event.get("client_id") or "")
         }
     )
     client_options = ['<option value="">All clients</option>']
@@ -1210,6 +1226,15 @@ def _transaction_logs_section(
         call_options.append(
             f'<option value="{html.escape(key)}"{selected}>{html.escape(label)}</option>'
         )
+    folio_values = sorted(
+        {folio_label(public_log_row(event)) for event in recorded} - {""}
+    )
+    folio_options = ['<option value="all">All folios</option>']
+    for item in folio_values:
+        selected = " selected" if item == folio else ""
+        folio_options.append(
+            f'<option value="{html.escape(item)}"{selected}>{html.escape(item)}</option>'
+        )
     action = "/admin/test" if compact else "/admin/transaction-logs"
     rows = "".join(_tx_log_row(row) for row in page) or (
         "<tr><td colspan=\"9\">No requests recorded yet. Start a test session, then call the mock from Mitigate.</td></tr>"
@@ -1219,8 +1244,8 @@ def _transaction_logs_section(
     errors = sum(1 for row in page if not row.get("ok"))
     pager = ""
     if not compact:
-        prev_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "offset": str(max(0, offset - 40))}.items() if v})
-        next_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "offset": str(offset + 40)}.items() if v})
+        prev_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "folio": folio, "offset": str(max(0, offset - 40))}.items() if v and v != "all"})
+        next_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "folio": folio, "offset": str(offset + 40)}.items() if v and v != "all"})
         back = f'<a class="button quiet" href="/admin/transaction-logs?{html.escape(prev_q)}">Back</a>' if has_prev else ""
         more = f'<a class="button quiet" href="/admin/transaction-logs?{html.escape(next_q)}">Load more</a>' if has_more else ""
         pager = f'<p class="tx-summary">{back} {more}</p>'
@@ -1231,20 +1256,29 @@ def _transaction_logs_section(
     <section class="sim-card">
       {title}
       <p class="lede">Incoming InfoTrack-shaped calls and outbound Mitigate webhooks. Calls are recorded whether or not a test session is running. Filter by client ID to follow one company’s search, poll, alert, file, and webhook traffic in time order.</p>
+      <div class="tx-log-toolbar">
       <form method="get" action="{action}" class="tx-filters">
         <label>Client ID <select name="client">{''.join(client_options)}</select></label>
         <label>Call <select name="call">{''.join(call_options)}</select></label>
         <button type="submit">Apply filters</button>
       </form>
+      <form method="get" action="{action}" class="tag-filter-pill">
+        <input type="hidden" name="client" value="{html.escape(client_id)}">
+        <input type="hidden" name="call" value="{html.escape(call_kind)}">
+        <label><span class="visually-hidden">Filter by folio</span>
+        <select name="folio" class="{'is-filtered' if folio and folio.lower() != 'all' else ''}" aria-label="Filter by folio" onchange="this.form.submit()">{''.join(folio_options)}</select>
+        </label>
+      </form>
+      </div>
       <div class="tx-summary">
         <span class="status-pill">{total} matching</span>
         <span class="status-pill {'fail' if errors else 'ok'}">{errors} unsuccessful</span>
         <span class="note">Newest first. Showing {from_n}–{to_n}.</span>
       </div>
-      <div class="wrap"><table>
+      <div class="wrap"><table class="tx-log-table">
         <thead><tr>
           <th scope="col">When</th><th scope="col">Client ID</th><th scope="col">Company</th>
-          <th scope="col">Environment</th><th scope="col">Call</th><th scope="col">Folio</th>
+          <th scope="col">Environment</th><th scope="col" class="tx-call-col">Call</th><th scope="col">Folio</th>
           <th scope="col">Status</th><th scope="col">Details</th><th scope="col">Duration</th>
         </tr></thead>
         <tbody>{rows}</tbody>
@@ -1277,7 +1311,7 @@ def _tx_log_row(row: dict[str, Any]) -> str:
         f"<td>{html.escape(str(row.get('client_id') or '—'))}</td>"
         f"<td>{html.escape(str(row.get('company') or ''))}</td>"
         f"<td>{html.escape(str(row.get('environment_label') or ''))}</td>"
-        f"<td>{html.escape(str(row.get('label') or ''))}{extra_html}</td>"
+        f"<td class=\"tx-call-col\">{html.escape(str(row.get('label') or ''))}{extra_html}</td>"
         f"<td>{html.escape(folio)}</td>"
         f"<td><span class=\"status-pill {tone}\">{html.escape(status)}</span></td>"
         f"<td><a class=\"tx-details-icon\" href=\"{href}\" title=\"Call details\" aria-label=\"Open call details\">{DETAILS_ICON}</a></td>"
