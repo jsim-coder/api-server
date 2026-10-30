@@ -51,8 +51,11 @@ from api_server.session import (
 from api_server.transaction_logs import (
     CALL_LABELS,
     clip_log_value,
+    enrich_log_rows,
     folio_label,
+    format_log_when,
     is_loggable,
+    logs_newest_first,
     matches_filters,
     newest_events,
     public_log_detail,
@@ -218,16 +221,19 @@ button.danger { background: #8d1d1d; }
 .mono { font-family: Consolas, monospace; font-size: 0.82rem; }
 .tx-filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin: 16px 0 12px; }
 .tx-filters label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; color: #0b3d6e; font-size: 0.85rem; margin: 0; }
-.tx-filters select { min-width: 180px; width: auto; }
+.tx-filters select { min-width: 160px; width: auto; }
 .tx-log-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 16px; margin: 16px 0 12px; }
 .tx-log-toolbar .tx-filters { margin: 0; flex: 1; }
-.tag-filter-pill { display: block; box-sizing: border-box; width: 12rem; }
+.tag-filter-pill { display: block; box-sizing: border-box; width: 11rem; }
 .tag-filter-pill select { appearance: none; width: 100%; box-sizing: border-box; min-height: 36px; padding: 0 28px 0 14px; border-radius: 999px; border: 1px solid #d5dbe3; background-color: #fff; color: #07325a; font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; }
 .tag-filter-pill select.is-filtered { border-color: #07325a; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .tx-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; }
 .tx-call-detail { margin-top: 4px; font-weight: 400; font-size: 0.82rem; color: #1c2430; overflow-wrap: anywhere; }
 table.tx-log-table th.tx-call-col, table.tx-log-table td.tx-call-col { min-width: 22rem; width: 28%; }
+table.tx-log-table th.tx-when-col, table.tx-log-table td.tx-when-col { white-space: nowrap; }
+table.tx-log-table th.tx-status-col, table.tx-log-table td.tx-status-col { width: 6rem; max-width: 6.5rem; padding-left: 0.4rem; padding-right: 0.4rem; }
+table.tx-log-table .tx-status-col .status-pill { width: auto; min-width: 0; padding: 0.15rem 0.45rem; font-size: 0.78rem; }
 .tx-details-icon { width: 28px; height: 28px; display: inline-flex; color: #07325a; }
 .tx-details-icon svg { width: 28px; height: 28px; }
 .tx-pair { display: grid; gap: 20px; margin-top: 16px; }
@@ -300,11 +306,20 @@ def handle_admin(
     if path_only == "/admin/scenario" and method.upper() == "POST":
         return _scenario_post(engine, form, session, https=https)
     if path_only == "/admin/transaction-logs" and method.upper() == "GET":
-        return _transaction_logs_page(engine, query or {}, session)
+        try:
+            return _transaction_logs_page(engine, query or {}, session)
+        except Exception as error:
+            return _admin_render_error("Transaction Logs", error, session)
     if path_only.startswith("/admin/transaction-logs/") and method.upper() == "GET":
-        return _transaction_log_detail_page(engine, path_only.rsplit("/", 1)[-1], session)
+        try:
+            return _transaction_log_detail_page(engine, path_only.rsplit("/", 1)[-1], session)
+        except Exception as error:
+            return _admin_render_error("Transaction details", error, session)
     if path_only == "/admin/test" and method.upper() == "GET":
-        return _test_page(engine, query or {}, session)
+        try:
+            return _test_page(engine, query or {}, session)
+        except Exception as error:
+            return _admin_render_error("InfoTrack simulator", error, session)
     if path_only == "/admin/test" and method.upper() == "POST":
         return _test_post(engine, form, session, https=https)
     if path_only == "/admin/route" and method.upper() == "GET":
@@ -859,12 +874,21 @@ def _test_page(
     alert_observe_rows = "".join(_backend_alert_row(order) for order in reversed(alert_orders)) or (
         "<tr><td colspan=\"8\">No title alerts recorded yet.</td></tr>"
     )
-    log_section = _transaction_logs_section(
-        engine,
-        query,
-        heading=True,
-        compact=True,
-    )
+    try:
+        log_section = _transaction_logs_section(
+            engine,
+            query,
+            heading=True,
+            compact=True,
+        )
+    except Exception as error:
+        log_section = (
+            "<section class=\"sim-card\">"
+            "<h1>Transaction Logs</h1>"
+            "<p class=\"error\" role=\"alert\">Transaction logs could not be loaded.</p>"
+            f"<p class=\"note\">{html.escape(type(error).__name__ + ': ' + str(error))}</p>"
+            "</section>"
+        )
     body = f"""
     {log_section}
     <section class="sim-panel">
@@ -1118,20 +1142,23 @@ DETAILS_ICON = (
 )
 
 
-def _listed_log_rows(engine: MockEngine, query: dict[str, str]) -> tuple[list[dict[str, Any]], int, int, bool, bool]:
+def _listed_log_rows(
+    engine: MockEngine,
+    query: dict[str, str],
+    recorded: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], int, int, bool, bool]:
     client_id = str(query.get("client") or query.get("client_id") or "").strip()
     call_kind = str(query.get("call") or "").strip()
     folio = str(query.get("folio") or "").strip()
+    newest_first = logs_newest_first(str(query.get("order") or ""))
     offset = max(0, _as_int(query.get("offset"), 0))
     limit = min(100, max(1, _as_int(query.get("limit"), 40)))
-    events = newest_events(
-        [event for event in engine.store.list_all_events() if is_loggable(event)]
-    )
+    source = recorded if recorded is not None else [event for event in engine.store.list_all_events() if is_loggable(event)]
     rows = []
-    for event in events:
-        row = public_log_row(event)
+    for row in enrich_log_rows(newest_events(source)):
         if matches_filters(row, client_id=client_id, call_kind=call_kind, folio=folio):
             rows.append(row)
+    rows.sort(key=lambda item: str(item.get("created_at") or ""), reverse=newest_first)
     page = rows[offset : offset + limit]
     return page, len(rows), offset, offset > 0, offset + limit < len(rows)
 
@@ -1203,8 +1230,10 @@ def _transaction_logs_section(
     client_id = str(query.get("client") or query.get("client_id") or "").strip()
     call_kind = str(query.get("call") or "").strip()
     folio = str(query.get("folio") or "").strip()
-    page, total, offset, has_prev, has_more = _listed_log_rows(engine, query)
+    newest_first = logs_newest_first(str(query.get("order") or ""))
+    order_value = "newest" if newest_first else "oldest"
     recorded = [event for event in engine.store.list_all_events() if is_loggable(event)]
+    page, total, offset, has_prev, has_more = _listed_log_rows(engine, query, recorded)
     clients = sorted(
         {
             str(event.get("client_id") or "")
@@ -1226,9 +1255,8 @@ def _transaction_logs_section(
         call_options.append(
             f'<option value="{html.escape(key)}"{selected}>{html.escape(label)}</option>'
         )
-    folio_values = sorted(
-        {folio_label(public_log_row(event)) for event in recorded} - {""}
-    )
+    enriched = enrich_log_rows(newest_events(recorded))
+    folio_values = sorted({folio_label(row) for row in enriched} - {""})
     folio_options = ['<option value="all">All folios</option>']
     for item in folio_values:
         selected = " selected" if item == folio else ""
@@ -1236,50 +1264,66 @@ def _transaction_logs_section(
             f'<option value="{html.escape(item)}"{selected}>{html.escape(item)}</option>'
         )
     action = "/admin/test" if compact else "/admin/transaction-logs"
-    rows = "".join(_tx_log_row(row) for row in page) or (
+    rows = "".join(
+        _tx_log_row(row, action=action, client_id=client_id, call_kind=call_kind, order=order_value)
+        for row in page
+    ) or (
         "<tr><td colspan=\"9\">No requests recorded yet. Start a test session, then call the mock from Mitigate.</td></tr>"
     )
     from_n = offset + 1 if page else 0
     to_n = offset + len(page)
     errors = sum(1 for row in page if not row.get("ok"))
     pager = ""
+    filter_fields = {"client": client_id, "call": call_kind, "folio": folio, "order": order_value}
     if not compact:
-        prev_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "folio": folio, "offset": str(max(0, offset - 40))}.items() if v and v != "all"})
-        next_q = urlencode({k: v for k, v in {"client": client_id, "call": call_kind, "folio": folio, "offset": str(offset + 40)}.items() if v and v != "all"})
+        prev_q = urlencode({k: v for k, v in {**filter_fields, "offset": str(max(0, offset - 40))}.items() if v and v not in {"all", "newest"}})
+        next_q = urlencode({k: v for k, v in {**filter_fields, "offset": str(offset + 40)}.items() if v and v not in {"all", "newest"}})
         back = f'<a class="button quiet" href="/admin/transaction-logs?{html.escape(prev_q)}">Back</a>' if has_prev else ""
         more = f'<a class="button quiet" href="/admin/transaction-logs?{html.escape(next_q)}">Load more</a>' if has_more else ""
         pager = f'<p class="tx-summary">{back} {more}</p>'
     else:
         pager = '<p class="note"><a href="/admin/transaction-logs">Open full Transaction Logs</a></p>'
     title = "<h1>Transaction Logs</h1>" if heading else "<h2>Transaction Logs</h2>"
+    order_note = "Oldest first" if not newest_first else "Newest first"
     return f"""
     <section class="sim-card">
       {title}
-      <p class="lede">Incoming InfoTrack-shaped calls and outbound Mitigate webhooks. Calls are recorded whether or not a test session is running. Filter by client ID to follow one company’s search, poll, alert, file, and webhook traffic in time order.</p>
+      <p class="lede">Incoming InfoTrack-shaped calls and outbound Mitigate webhooks. Calls are recorded whether or not a test session is running. Filter by folio to follow search, poll, file, and webhook calls for one title in time order.</p>
       <div class="tx-log-toolbar">
-      <form method="get" action="{action}" class="tx-filters">
+      <form method="get" action="{action}" class="tx-filters" onchange="this.submit()">
+        <input type="hidden" name="order" value="{html.escape(order_value)}">
         <label>Client ID <select name="client">{''.join(client_options)}</select></label>
         <label>Call <select name="call">{''.join(call_options)}</select></label>
-        <button type="submit">Apply filters</button>
+        <label>Folio <select name="folio">{''.join(folio_options)}</select></label>
       </form>
       <form method="get" action="{action}" class="tag-filter-pill">
         <input type="hidden" name="client" value="{html.escape(client_id)}">
         <input type="hidden" name="call" value="{html.escape(call_kind)}">
-        <label><span class="visually-hidden">Filter by folio</span>
-        <select name="folio" class="{'is-filtered' if folio and folio.lower() != 'all' else ''}" aria-label="Filter by folio" onchange="this.form.submit()">{''.join(folio_options)}</select>
+        <input type="hidden" name="folio" value="{html.escape(folio or 'all')}">
+        <label><span class="visually-hidden">Sort by time</span>
+        <select name="order" class="{'is-filtered' if not newest_first else ''}" aria-label="Sort by time" onchange="this.form.submit()">
+          <option value="newest"{" selected" if newest_first else ""}>Newest first</option>
+          <option value="oldest"{"" if newest_first else " selected"}>Oldest first</option>
+        </select>
         </label>
       </form>
       </div>
       <div class="tx-summary">
         <span class="status-pill">{total} matching</span>
         <span class="status-pill {'fail' if errors else 'ok'}">{errors} unsuccessful</span>
-        <span class="note">Newest first. Showing {from_n}–{to_n}.</span>
+        <span class="note">{order_note}. Showing {from_n}–{to_n}.</span>
       </div>
       <div class="wrap"><table class="tx-log-table">
         <thead><tr>
-          <th scope="col">When</th><th scope="col">Client ID</th><th scope="col">Company</th>
-          <th scope="col">Environment</th><th scope="col" class="tx-call-col">Call</th><th scope="col">Folio</th>
-          <th scope="col">Status</th><th scope="col">Details</th><th scope="col">Duration</th>
+          <th scope="col" class="tx-when-col">When</th>
+          <th scope="col" class="tx-call-col">Call</th>
+          <th scope="col">Folio</th>
+          <th scope="col" class="tx-status-col">Status</th>
+          <th scope="col">Details</th>
+          <th scope="col">Duration</th>
+          <th scope="col">Client ID</th>
+          <th scope="col">Company</th>
+          <th scope="col">Environment</th>
         </tr></thead>
         <tbody>{rows}</tbody>
       </table></div>
@@ -1288,8 +1332,29 @@ def _transaction_logs_section(
     """
 
 
-def _tx_log_row(row: dict[str, Any]) -> str:
-    folio = " ".join(part for part in (row.get("state"), row.get("folio_reference")) if part) or "—"
+def _tx_log_row(
+    row: dict[str, Any],
+    *,
+    action: str = "/admin/transaction-logs",
+    client_id: str = "",
+    call_kind: str = "",
+    order: str = "newest",
+) -> str:
+    folio = folio_label(row) or "—"
+    if folio != "—":
+        query = urlencode(
+            {
+                key: value
+                for key, value in (("client", client_id), ("call", call_kind), ("folio", folio), ("order", order))
+                if value and value not in {"all", "newest"}
+            }
+        )
+        folio_html = (
+            f'<a href="{html.escape(action)}?{html.escape(query)}" title="Show calls for this folio">'
+            f"{html.escape(folio)}</a>"
+        )
+    else:
+        folio_html = "—"
     extra = " · ".join(
         part
         for part in (
@@ -1307,15 +1372,15 @@ def _tx_log_row(row: dict[str, Any]) -> str:
     href = "/admin/transaction-logs/" + html.escape(str(row.get("event_id") or ""))
     return (
         "<tr>"
-        f"<td>{html.escape(str(row.get('created_at') or ''))}</td>"
+        f"<td class=\"tx-when-col\">{html.escape(format_log_when(str(row.get('created_at') or '')))}</td>"
+        f"<td class=\"tx-call-col\">{html.escape(str(row.get('label') or ''))}{extra_html}</td>"
+        f"<td>{folio_html}</td>"
+        f"<td class=\"tx-status-col\"><span class=\"status-pill {tone}\">{html.escape(status)}</span></td>"
+        f"<td><a class=\"tx-details-icon\" href=\"{href}\" title=\"Call details\" aria-label=\"Open call details\">{DETAILS_ICON}</a></td>"
+        f"<td>{html.escape(duration)}</td>"
         f"<td>{html.escape(str(row.get('client_id') or '—'))}</td>"
         f"<td>{html.escape(str(row.get('company') or ''))}</td>"
         f"<td>{html.escape(str(row.get('environment_label') or ''))}</td>"
-        f"<td class=\"tx-call-col\">{html.escape(str(row.get('label') or ''))}{extra_html}</td>"
-        f"<td>{html.escape(folio)}</td>"
-        f"<td><span class=\"status-pill {tone}\">{html.escape(status)}</span></td>"
-        f"<td><a class=\"tx-details-icon\" href=\"{href}\" title=\"Call details\" aria-label=\"Open call details\">{DETAILS_ICON}</a></td>"
-        f"<td>{html.escape(duration)}</td>"
         "</tr>"
     )
 
@@ -1332,9 +1397,20 @@ def _kv_rows(rows: Any) -> str:
 
 def _as_int(value: Any, default: int) -> int:
     try:
+        if value is None or isinstance(value, bool):
+            return default
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def _admin_render_error(title: str, error: Exception, token: str) -> MockResponse:
+    body = (
+        f"<h1>{html.escape(title)}</h1>"
+        "<p class=\"error\" role=\"alert\">This page could not be rendered.</p>"
+        f"<p class=\"note\">{html.escape(type(error).__name__ + ': ' + str(error))}</p>"
+    )
+    return _page(500, _layout(title, body, signed_in=True, token=token, simulator=True))
 
 
 def _test_redirect(*, https: bool, client: str = "", **flags: str) -> MockResponse:

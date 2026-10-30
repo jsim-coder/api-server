@@ -376,11 +376,14 @@ class MemoryStore(FixtureStore):
 
     def get_event(self, run_id: str, event_id: str) -> dict[str, Any] | None:
         wanted = str(event_id or "")
-        found = None
+        fallback = None
         for item in self._events:
-            if item.get("run_id") == run_id and str(item.get("event_id") or "") == wanted:
-                found = item
-        return dict(found) if found else None
+            if str(item.get("event_id") or "") != wanted:
+                continue
+            if item.get("run_id") == run_id:
+                return dict(item)
+            fallback = item
+        return dict(fallback) if fallback else None
 
     def get_session(self, run_id: str) -> dict[str, Any]:
         return dict(self._sessions.get(run_id) or {})
@@ -973,6 +976,8 @@ class DynamoDbStore(FixtureStore):
 
         event_id = str(event.get("event_id") or event.get("id") or uuid.uuid4())
         payload = dict(event)
+        payload["event_id"] = event_id
+        payload["run_id"] = run_id
         dumped = json.dumps(payload, default=str)
         if len(dumped) > 350_000:
             from api_server.transaction_logs import clip_log_value
@@ -980,45 +985,64 @@ class DynamoDbStore(FixtureStore):
             payload["request"] = clip_log_value(payload.get("request"), limit=2000)
             payload["response"] = clip_log_value(payload.get("response"), limit=2000)
             dumped = json.dumps(payload, default=str)
+        created = str(payload.get("at") or payload.get("created_at") or "")
+        expires = ttl_epoch()
         self.table.put_item(
             Item={
                 "pk": f"RUN#{run_id}",
                 "sk": f"EVENT#{event_id}",
                 "body_json": dumped,
-                "expires_at": ttl_epoch(),
+                "expires_at": expires,
+            }
+        )
+        self.table.put_item(
+            Item={
+                "pk": "EVENTS",
+                "sk": f"{created or '0'}#{event_id}",
+                "event_id": event_id,
+                "run_id": run_id,
+                "body_json": dumped,
+                "expires_at": expires,
+            }
+        )
+        self.table.put_item(
+            Item={
+                "pk": f"EVENT#{event_id}",
+                "sk": "META",
+                "run_id": run_id,
+                "body_json": dumped,
+                "expires_at": expires,
             }
         )
 
     def list_events(self, run_id: str) -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
         for item in self._query_pk(f"RUN#{run_id}", "EVENT#"):
-            raw = item.get("body_json")
-            if not raw:
-                continue
-            payload = json.loads(raw)
-            if isinstance(payload, dict):
+            payload = self._event_payload(item)
+            if payload:
                 events.append(payload)
         return events
 
     def list_all_events(self) -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
-        query_kwargs: dict[str, Any] = {
-            "FilterExpression": "begins_with(sk, :sk)",
-            "ExpressionAttributeValues": {":sk": "EVENT#"},
-        }
-        while True:
-            response = self.table.scan(**query_kwargs)
-            for item in response.get("Items") or []:
-                raw = item.get("body_json")
-                if not raw:
+        seen: set[str] = set()
+        for item in self._query_pk("EVENTS"):
+            payload = self._event_payload(item)
+            if not payload:
+                continue
+            event_id = str(payload.get("event_id") or "")
+            if event_id:
+                if event_id in seen:
                     continue
-                payload = json.loads(raw)
-                if isinstance(payload, dict):
-                    events.append(payload)
-            last_key = response.get("LastEvaluatedKey")
-            if not last_key:
-                break
-            query_kwargs["ExclusiveStartKey"] = last_key
+                seen.add(event_id)
+            events.append(payload)
+        for payload in self.list_events("default"):
+            event_id = str(payload.get("event_id") or "")
+            if event_id:
+                if event_id in seen:
+                    continue
+                seen.add(event_id)
+            events.append(payload)
         return events
 
     def get_event(self, run_id: str, event_id: str) -> dict[str, Any] | None:
@@ -1029,15 +1053,24 @@ class DynamoDbStore(FixtureStore):
             Key={"pk": f"RUN#{run_id}", "sk": f"EVENT#{wanted}"},
             ConsistentRead=True,
         ).get("Item") or {}
-        raw = item.get("body_json")
-        if raw:
+        payload = self._event_payload(item)
+        if payload:
+            return payload
+        indexed = self.table.get_item(
+            Key={"pk": f"EVENT#{wanted}", "sk": "META"},
+            ConsistentRead=True,
+        ).get("Item") or {}
+        return self._event_payload(indexed)
+
+    def _event_payload(self, item: dict[str, Any] | None) -> dict[str, Any] | None:
+        raw = (item or {}).get("body_json")
+        if not raw:
+            return None
+        try:
             payload = json.loads(raw)
-            if isinstance(payload, dict):
-                return payload
-        for row in self.list_all_events():
-            if str(row.get("event_id") or "") == wanted:
-                return row
-        return None
+        except (TypeError, json.JSONDecodeError):
+            return None
+        return payload if isinstance(payload, dict) else None
 
     def get_session(self, run_id: str) -> dict[str, Any]:
         item = self.table.get_item(Key={"pk": f"RUN#{run_id}", "sk": "SESSION"}).get("Item") or {}

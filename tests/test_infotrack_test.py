@@ -311,8 +311,69 @@ def test_transaction_logs_match_mitigate_admin_format(settings, store) -> None:
     assert "status_code" in detail.text
     assert "interaction" in detail.text
     assert "All folios" in logs.text
+    assert "Apply filters" not in logs.text
+    assert "Oldest first" in logs.text
     assert "tx-call-col" in logs.text
+    assert "tx-status-col" in logs.text
+    head = logs.text.split("<thead>", 1)[-1].split("</thead>", 1)[0]
+    assert head.index("When") < head.index("Call") < head.index("Folio")
+    assert head.index("Duration") < head.index("Client ID") < head.index("Company")
     assert "super-secret-token" not in detail.text
     missing = client.get("/admin/transaction-logs/not-a-real-event")
     assert missing.status_code == 404
     assert "not found" in missing.text.lower()
+    order_id = posted.json()["orderId"]
+    polled = client.get(f"/v3/api/national/titles/{order_id}")
+    assert polled.status_code == 200
+    filtered = client.get("/admin/transaction-logs", params={"folio": "NSW 3/SP3434"})
+    assert filtered.status_code == 200
+    assert "Title search" in filtered.text
+    assert "Title search poll" in filtered.text
+    assert 'name="folio"' in filtered.text
+    assert "Show calls for this folio" in filtered.text
+    import re
+
+    assert re.search(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}", filtered.text)
+    oldest = client.get("/admin/transaction-logs", params={"folio": "NSW 3/SP3434", "order": "oldest"})
+    assert "Oldest first" in oldest.text
+    body = oldest.text.split("<tbody>", 1)[-1]
+    assert body.find('tx-call-col">Title search<div') < body.find('tx-call-col">Title search poll<div')
+    empty = client.get("/admin/transaction-logs", params={"folio": "QLD 1/1"})
+    assert "0 matching" in empty.text
+    assert empty.text.split("<tbody>", 1)[-1].count("Title search") == 0
+
+
+def test_public_log_row_ignores_non_http_status() -> None:
+    from api_server.transaction_logs import public_log_row
+
+    row = public_log_row(
+        {
+            "event_id": "evt-1",
+            "interaction": "search",
+            "status": "Complete",
+            "status_code": "Complete",
+            "duration_ms": "12",
+        }
+    )
+    assert row["status_code"] == 0
+    assert row["ok"] is False
+    assert row["duration_ms"] == 12
+
+
+def test_transaction_logs_page_renders_when_log_row_has_title_status(settings, store) -> None:
+    store.save_event(
+        "other-run",
+        {
+            "event_id": "evt-title-status",
+            "interaction": "search",
+            "status": "Complete",
+            "at": "2026-10-30T00:00:00Z",
+        },
+    )
+    client, _token = _portal(settings, store)
+    logs = client.get("/admin/transaction-logs")
+    assert logs.status_code == 200
+    assert "could not be rendered" not in logs.text
+    panel = client.get("/admin/test")
+    assert panel.status_code == 200
+    assert "InfoTrack simulator" in panel.text

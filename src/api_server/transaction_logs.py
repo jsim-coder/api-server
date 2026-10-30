@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -110,13 +111,60 @@ def public_headers(headers: dict[str, str] | None) -> dict[str, str]:
     return out
 
 
-def public_log_row(event: dict[str, Any]) -> dict[str, Any]:
-    kind, label = classify_event(event)
-    status = int(event.get("status_code") or event.get("status") or 0)
+def _as_int(value: Any, default: int = 0) -> int:
+    try:
+        if value is None or isinstance(value, bool):
+            return default
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _http_status(value: Any) -> int:
+    number = _as_int(value, 0)
+    return number if 100 <= number <= 599 else 0
+
+
+def extract_title_ref(event: dict[str, Any]) -> tuple[str, str]:
     request = _as_dict(event.get("request"))
     response = _as_dict(event.get("response"))
-    if not status:
-        status = int(response.get("status_code") or 0)
+    req_body = _as_dict(request.get("body"))
+    query = _as_dict(request.get("query"))
+    res_body = response.get("body")
+    res_body = res_body if isinstance(res_body, dict) else {}
+    nested = res_body.get("data") if isinstance(res_body.get("data"), dict) else {}
+    folio = str(
+        event.get("folio")
+        or event.get("folio_reference")
+        or req_body.get("titleReference")
+        or req_body.get("folio_reference")
+        or req_body.get("folio")
+        or res_body.get("titleReference")
+        or nested.get("titleReference")
+        or nested.get("folio")
+        or ""
+    ).strip()
+    state = str(
+        event.get("state")
+        or query.get("state")
+        or req_body.get("state")
+        or res_body.get("state")
+        or nested.get("state")
+        or ""
+    ).strip().upper()
+    return state, folio
+
+
+def public_log_row(event: dict[str, Any]) -> dict[str, Any]:
+    kind, label = classify_event(event)
+    request = _as_dict(event.get("request"))
+    response = _as_dict(event.get("response"))
+    status = (
+        _http_status(event.get("status_code"))
+        or _http_status(event.get("status"))
+        or _http_status(response.get("status_code"))
+    )
+    state, folio = extract_title_ref(event)
     return {
         "event_id": str(event.get("event_id") or ""),
         "created_at": str(event.get("at") or event.get("created_at") or ""),
@@ -130,14 +178,48 @@ def public_log_row(event: dict[str, Any]) -> dict[str, Any]:
         "path": safe_path(str(event.get("path") or event.get("url") or request.get("path") or "")),
         "status_code": status,
         "ok": 200 <= status < 400,
-        "duration_ms": int(event.get("duration_ms") or 0),
+        "duration_ms": max(0, _as_int(event.get("duration_ms"), 0)),
         "client_reference": str(event.get("client_reference") or "")[:50],
         "provider_order_id": str(event.get("order_id") or "")[:40],
-        "state": str(event.get("state") or ""),
-        "folio_reference": str(event.get("folio") or ""),
+        "state": state,
+        "folio_reference": folio,
         "error": str(event.get("error") or event.get("outcome") or "")[:200],
         "run_id": str(event.get("run_id") or ""),
     }
+
+
+def enrich_log_rows(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    by_order: dict[str, tuple[str, str]] = {}
+    by_reference: dict[str, tuple[str, str]] = {}
+    for event in events:
+        try:
+            row = public_log_row(event)
+        except (TypeError, ValueError):
+            continue
+        order_id = str(row.get("provider_order_id") or "")
+        reference = str(row.get("client_reference") or "")
+        state = str(row.get("state") or "")
+        folio = str(row.get("folio_reference") or "")
+        if folio:
+            if order_id:
+                by_order[order_id] = (state, folio)
+            if reference:
+                by_reference[reference] = (state, folio)
+        rows.append(row)
+    for row in rows:
+        if str(row.get("folio_reference") or ""):
+            continue
+        found = by_order.get(str(row.get("provider_order_id") or "")) or by_reference.get(
+            str(row.get("client_reference") or "")
+        )
+        if not found:
+            continue
+        state, folio = found
+        if state and not row.get("state"):
+            row["state"] = state
+        row["folio_reference"] = folio
+    return rows
 
 
 def public_log_detail(event: dict[str, Any]) -> dict[str, Any]:
@@ -179,6 +261,21 @@ def folio_label(row: dict[str, Any]) -> str:
     return " ".join(part for part in (str(row.get("state") or ""), str(row.get("folio_reference") or "")) if part).strip()
 
 
+def logs_newest_first(value: str) -> bool:
+    return str(value or "").strip().lower() not in {"oldest", "asc", "oldest_first"}
+
+
+def format_log_when(value: str) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    return parsed.strftime("%d/%m/%Y %H:%M:%S")
+
+
 def matches_filters(row: dict[str, Any], *, client_id: str = "", call_kind: str = "", folio: str = "") -> bool:
     if client_id and str(row.get("client_id") or "") != client_id:
         return False
@@ -186,9 +283,10 @@ def matches_filters(row: dict[str, Any], *, client_id: str = "", call_kind: str 
         return False
     wanted_folio = str(folio or "").strip()
     if wanted_folio and wanted_folio.lower() != "all":
-        label = folio_label(row)
-        token = str(row.get("folio_reference") or "")
-        if wanted_folio not in {label, token}:
+        needle = wanted_folio.lower()
+        label = folio_label(row).lower()
+        token = str(row.get("folio_reference") or "").strip().lower()
+        if needle not in {label, token} and not label.endswith(f" {needle}"):
             return False
     return True
 

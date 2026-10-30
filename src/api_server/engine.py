@@ -331,10 +331,16 @@ class MockEngine:
         )
         if not state and isinstance(response_body.get("data"), dict):
             state = str(response_body["data"].get("state") or "")
+        simulated = self.store.get_order(run_id, order_id)
+        if simulated is not None and (not folio or not state):
+            key = str(getattr(simulated, "title_key") or "")
+            if "#" in key:
+                key_state, key_folio = key.split("#", 1)
+                state = state or key_state
+                folio = folio or key_folio
         parsed = parse_client_reference(
             str(request_body.get("clientReference") or response_body.get("clientReference") or "")
         )
-        simulated = self.store.get_order(run_id, order_id)
         source_file = str(getattr(simulated, "source_file_id", "") or "") if simulated is not None else ""
         source_id = str(getattr(simulated, "source_order_id", "") or "") if simulated is not None else ""
         file_stem = source_file or source_id or ("".join(ch for ch in order_id if ch.isdigit()) or order_id)
